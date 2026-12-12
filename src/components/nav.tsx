@@ -5,10 +5,16 @@ import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 
 /**
- * Four destinations, thumb-height, at the bottom of the screen.
+ * Six destinations, thumb-height, at the bottom of the screen.
  *
  * "Log" sits in the middle and is the widest target, because logging a cost is
  * the thing that happens twice a day and everything else is occasional.
+ *
+ * "Ask" sits last, next to Farm: it answers the owners' questions rather than
+ * recording anything, and it belongs on the reading side of the bar. It earns
+ * a place here rather than a card on Today because the whole point of it is
+ * not having to know which screen an answer is on — and a way in you have to
+ * navigate to first is no way in at all.
  */
 const TABS = [
   { href: "/", label: "Today", icon: HomeIcon },
@@ -16,6 +22,7 @@ const TABS = [
   { href: "/expenses/new", label: "Log", icon: PlusIcon, primary: true },
   { href: "/map", label: "Plots", icon: CycleIcon, also: "/cycles" },
   { href: "/owner", label: "Farm", icon: ReportIcon },
+  { href: "/ask", label: "Ask", icon: AskIcon },
 ] as const;
 
 export function Nav() {
@@ -92,6 +99,9 @@ function PlusIcon() {
 }
 function StockIcon() {
   return <svg {...S}><path d="M3 7h18v13H3z" /><path d="M3 7l2-4h14l2 4" /><path d="M10 12h4" /></svg>;
+}
+function AskIcon() {
+  return <svg {...S}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>;
 }
 function ReportIcon() {
   return <svg {...S}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
