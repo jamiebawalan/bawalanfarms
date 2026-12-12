@@ -26,7 +26,10 @@ import type { ISODate, Ledger } from "@/lib/domain/types";
 
 const MODEL = "claude-opus-5-5";
 
-/** Two is enough for "find the plot, then look up its costs". */
+/**
+ * Four is enough for "find the plot, then look up its costs, then its work
+ * log" with a round to spare.
+ */
 const MAX_TOOL_ROUNDS = 4;
 
 export type Turn = { role: "user" | "assistant"; text: string };
@@ -131,15 +134,13 @@ export async function ask(
     `${JSON.stringify(facts, null, 1)}\n\n` +
     `Peso figures above are formatted already — repeat them as written.`;
 
+  // Earlier turns go in ahead of the question, so "and what about plot 4?" works.
   const messages: Anthropic.MessageParam[] = [
+    ...priorTurns(history).map(
+      (turn): Anthropic.MessageParam => ({ role: turn.role, content: turn.text }),
+    ),
     { role: "user", content: `${opening}\n\n---\n\n${last.text.trim()}` },
   ];
-  // Earlier turns go in ahead of it, so "and what about plot 4?" works.
-  for (let i = history.length - 2; i >= 0; i--) {
-    const turn = history[i];
-    if (turn === undefined) continue;
-    messages.unshift({ role: turn.role, content: turn.text });
-  }
 
   const looked: string[] = [];
 
@@ -213,6 +214,27 @@ export async function ask(
   } catch (error) {
     return { ok: false, error: describe(error) };
   }
+}
+
+/**
+ * The earlier turns to send ahead of the question, in order.
+ *
+ * The phone holds the conversation and trims it to the last twenty turns
+ * before sending. Turns alternate and the list always ends with the question,
+ * so that trim can cut a question off the front and leave an answer first —
+ * which happens from the eleventh question of a sitting onwards. The Messages
+ * API will not take an assistant turn as its first message, so sending one
+ * comes back a 400 and the screen says Claude could not answer, for every
+ * question after that until the page is reloaded.
+ *
+ * Trimming is the phone's business and it will get it slightly wrong; whether
+ * the call is well formed is this function's business. So drop anything ahead
+ * of the first question rather than trusting what arrived.
+ */
+export function priorTurns(history: Turn[]): Turn[] {
+  const earlier = history.slice(0, -1);
+  const firstQuestion = earlier.findIndex((turn) => turn.role === "user");
+  return firstQuestion === -1 ? [] : earlier.slice(firstQuestion);
 }
 
 /**
