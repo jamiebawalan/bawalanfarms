@@ -178,8 +178,8 @@ export function LiquidateForm({ lots }: { lots: Lot[] }) {
       </Button>
 
       <Note tone="info">
-        This records the stock leaving, not the sale. Hand the money to Jamie —
-        do not spend it from the float, or cash on hand will read low.
+        This records the stock leaving, not the sale. Hand the money to Jamie
+        rather than spending it from the float.
       </Note>
     </>
   );

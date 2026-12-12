@@ -408,7 +408,7 @@ export function ExpenseForm({
    * It is marked void rather than removed, and the reason is required: "logged
    * twice" and "this was Plot 12" are different facts, and in six months the
    * difference is the whole story. To everyone using the app the entry is then
-   * gone — it leaves every report and the cash-on-hand total with it.
+   * gone — it leaves every report with it.
    */
   async function remove() {
     if (!existing || deleteReason.trim().length < 3) return;

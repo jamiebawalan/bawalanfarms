@@ -18,7 +18,7 @@ export async function loadLedger(): Promise<Ledger> {
   const [
     plots, plotAreas, cycles, expenses, allocations, purchases, draws, inputTypes,
     harvests, harvestLines, sales, saleLines, plantCounts, capitalAssets,
-    buyers, products, activities, crops, subPlots, leaves, leafPlants, boundaries, cash, tasks,
+    buyers, products, activities, crops, subPlots, leaves, leafPlants, boundaries, tasks,
     settings,
   ] = await Promise.all([
     supabase.from("plots").select("*").order("sort_order"),
@@ -47,7 +47,6 @@ export async function loadLedger(): Promise<Ledger> {
     supabase.from("leaf_measurements").select("*").is("superseded_at", null),
     supabase.from("leaf_plant_readings").select("*"),
     supabase.from("plot_boundaries").select("*"),
-    supabase.from("cash_advances").select("*"),
     supabase.from("tasks").select("*"),
     supabase.from("farm_settings").select("*"),
   ]);
@@ -153,9 +152,6 @@ export async function loadLedger(): Promise<Ledger> {
       quantity: Number(p.quantity),
       unit: p.unit, unitCostCentavos: Number(p.unit_cost_centavos),
       totalCentavos: Number(p.total_centavos), supplier: p.supplier,
-      // Defaults to false on a database the migration has not reached, which
-      // keeps the cash figure exactly as it was there.
-      paidFromFloat: p.paid_from_float ?? false,
     })),
     draws: rows<any>(draws, "input draws").map((d) => ({
       id: d.id, purchaseId: d.purchase_id, cycleId: d.cycle_id, date: d.date,
@@ -232,11 +228,6 @@ export async function loadLedger(): Promise<Ledger> {
       plotId: b.plot_id, part: b.part,
       ring: b.ring as [number, number][],
       areaSqm: Number(b.area_sqm),
-    })),
-    cashAdvances: optional<any>(cash, "cash advances").map((a) => ({
-      id: a.id, date: a.date,
-      amountCentavos: Number(a.amount_centavos),
-      note: a.note,
     })),
     tasks: optional<any>(tasks, "tasks").map((t) => ({
       id: t.id, plotId: t.plot_id, cycleId: t.cycle_id, title: t.title,

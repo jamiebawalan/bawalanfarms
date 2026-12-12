@@ -91,10 +91,10 @@ describe("selling surplus off the shed", () => {
   });
 
   it("tells him what to do with the money instead of keeping it", () => {
-    // The app records no sale, so the proceeds must leave the float or cash on
-    // hand drifts. Saying "hand it to Jamie" is the instruction, not a warning.
+    // The app records no sale, so the proceeds have to leave the float.
+    // Saying "hand it to Jamie" is the instruction, not a warning.
     expect(sell()).toContain("Hand the money to Jamie");
-    expect(sell()).toContain("do not spend it from the float");
+    expect(sell()).toContain("rather than spending it from the float");
   });
 
   it("offers each lot with how much is left in it", () => {
