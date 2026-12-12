@@ -38,16 +38,15 @@ export default async function ManagerPage() {
   const scheduled = await loadScheduledWork();
 
   /*
-   * Ninety days of what was actually done, above the agenda of what is due.
+   * Two months of what was actually done, above the agenda of what is due.
    *
    * Above it because the tab went unread: it opened on a planning list for a
-   * manager who plans in his head. A record of the last three months is the
-   * thing all three of them look at, and ninety days is the horizon the
-   * owners plan against with their consultants.
+   * manager who plans in his head. A record of the recent past is the thing
+   * all three of them look at.
    */
   const windowStart = `${today.slice(0, 7)}-01`;
   const since = new Date(`${windowStart}T00:00:00Z`);
-  since.setUTCMonth(since.getUTCMonth() - 2);
+  since.setUTCMonth(since.getUTCMonth() - 1);
   const calendar = buildCalendar(
     ledger,
     await loadCompletedWork(since.toISOString().slice(0, 10)),
@@ -280,7 +279,7 @@ export default async function ManagerPage() {
       </Section>
 
       {/* 3. What was actually done, then what is still to do. */}
-      <Section title="What was done" summary="the last three months" defaultOpen>
+      <Section title="What was done" summary="the last two months" defaultOpen>
         <WorkCalendar months={calendar} plots={calendarPlots} today={today} />
       </Section>
 

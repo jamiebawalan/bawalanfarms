@@ -156,15 +156,15 @@ const MONTH_NAMES = [
 /**
  * Everything done in the window, hung on the days it happened.
  *
- * `monthsBack` is two, for a three-month window: ninety days is the horizon
- * the owners plan against with their consultants, so it is the horizon the
- * screen shows.
+ * `monthsBack` is one, for a two-month window. Three fitted and read fine,
+ * but the third month was mostly scrolled past: two is what fits in a glance
+ * and still covers the gap between one consultant visit and the next.
  */
 export function buildCalendar(
   ledger: Ledger,
   rounds: CompletedRound[],
   today: ISODate,
-  monthsBack = 2,
+  monthsBack = 1,
 ): MonthGrid[] {
   const cycleById = new Map(ledger.cycles.map((c) => [c.id, c]));
   const plotById = new Map(ledger.plots.map((p) => [p.id, p]));

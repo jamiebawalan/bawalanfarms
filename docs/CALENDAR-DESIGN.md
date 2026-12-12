@@ -1,6 +1,11 @@
 # The Plan calendar: what was actually done
 
-Design direction, for approval before any code is written.
+Design direction. Approved and built; this file records what was decided and
+what changed once it could be seen.
+
+**Built as a two-month window, not three.** Three fitted at 390px and read
+fine, but the third month was mostly scrolled past. Two is what fits in a
+glance and still spans the gap between consultant visits.
 
 ---
 
@@ -71,7 +76,7 @@ something all three of you will actually look at.
 
 ## 3. Layout
 
-### Three months, stacked, current month first
+### Two months, stacked, current month first
 
 ```
 ┌─────────────────────────────┐
@@ -108,8 +113,8 @@ the top, means opening the tab on October every single time.
 
 At 390px (Anthony's phone) with the page's 16px gutters: 358px ÷ 7 columns =
 **51px per cell**. That clears the 44px minimum tap target with room, and
-holds a date number plus a row of four 6px dots. Three month grids stack to
-roughly 900px of scroll — one flick.
+holds a date number plus a row of four 6px dots. Two month grids stack to
+roughly 600px of scroll — one flick.
 
 A day with more than four kinds of work shows three dots and a `+2`. The
 modal has the rest; the grid is an index, not a report.
@@ -224,7 +229,7 @@ tab? I would say no, for the reason above.
 1. Calendar **above** the Agenda, or below?
 2. Current month **first**, or strict chronological (oldest at top)?
 3. Should the plot filter be **remembered** between visits? (I suggest no.)
-4. Three months is the brief. Worth a "show more" that loads three more, or is
-   ninety days genuinely the window?
+4. ~~Three months is the brief.~~ **Answered: two months.** Three was built
+   first; seeing it made the third month look like scroll with nothing in it.
 5. Harvest gets its own colour in this proposal and you did not ask for it.
    Keep it, or fold it into grey?

@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/domain/dates";
 import type { Route } from "next";
 
 /**
- * Ninety days of what was actually done.
+ * Two months of what was actually done.
  *
  * The dots are an index, not a report: one says the day was not empty and
  * roughly what kind of day it was. What actually happened is in the modal.
@@ -135,7 +135,7 @@ export function WorkCalendar({
         {!anything ? (
           <Empty>
             Nothing logged on {plotId === null ? "the farm" : "this plot"} in the last
-            three months.
+            two months.
           </Empty>
         ) : null}
 

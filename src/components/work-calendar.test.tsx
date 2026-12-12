@@ -13,11 +13,11 @@ const PLOTS = [
 const render = (plots = PLOTS, m = months) =>
   renderToStaticMarkup(<WorkCalendar months={m} plots={plots} today={TODAY} />);
 
-describe("the three-month calendar", () => {
+describe("the two-month calendar", () => {
   it("shows the months newest first", () => {
     const html = render();
     expect(html.indexOf("March 2024")).toBeLessThan(html.indexOf("February 2024"));
-    expect(html.indexOf("February 2024")).toBeLessThan(html.indexOf("January 2024"));
+    expect(html).not.toContain("January 2024");
   });
 
   it("names every colour on screen rather than behind a toggle", () => {

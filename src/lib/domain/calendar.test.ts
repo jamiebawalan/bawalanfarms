@@ -60,13 +60,18 @@ describe("which band a job falls in", () => {
   });
 });
 
-describe("the three-month grid", () => {
+describe("the two-month grid", () => {
   const months = buildCalendar(makeLedger(), [], TODAY);
 
   it("runs current month first, then backwards", () => {
     // You land on today. Scrolling down goes back in time, which is the
     // direction the question runs.
-    expect(months.map((m) => m.label)).toEqual(["June 2024", "May 2024", "April 2024"]);
+    expect(months.map((m) => m.label)).toEqual(["June 2024", "May 2024"]);
+  });
+
+  it("shows two months, not three", () => {
+    // Three fitted and read fine; the third was mostly scrolled past.
+    expect(months).toHaveLength(2);
   });
 
   it("starts each week on Monday, because the crew's week does", () => {
