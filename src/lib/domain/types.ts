@@ -160,6 +160,13 @@ export type InputDraw = {
   date: ISODate;
   quantity: number;
   doseNote?: string | null;
+  /**
+   * The protocol round that took this stock, where one did.
+   *
+   * It is what lets a round and the sacks it consumed be shown as one job
+   * rather than two, and what lets undoing a round put the stock back.
+   */
+  protocolPlanId?: string | null;
 };
 
 export type Harvest = { id: string; cycleId: string; date: ISODate; note?: string | null };

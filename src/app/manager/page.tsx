@@ -4,8 +4,10 @@ import { ChartStyles, Legend, SERIES, StackedBar } from "@/components/charts";
 import { loadLedger } from "@/lib/db/ledger";
 import { landUse, plotCostByAge } from "@/lib/domain/dashboards";
 import { Agenda } from "@/components/agenda";
+import { WorkCalendar } from "@/components/work-calendar";
+import { buildCalendar } from "@/lib/domain/calendar";
 import type { AgendaItem } from "@/lib/domain/agenda";
-import { loadScheduledWork } from "@/lib/db/protocol";
+import { loadCompletedWork, loadScheduledWork } from "@/lib/db/protocol";
 import { cashIsLow, cashPosition } from "@/lib/domain/cash";
 import { CashCard } from "@/components/cash-card";
 import { cycleAgeMonths, groupByBand } from "@/lib/domain/age";
@@ -34,6 +36,33 @@ export default async function ManagerPage() {
    * half the story of any given Tuesday.
    */
   const scheduled = await loadScheduledWork();
+
+  /*
+   * Ninety days of what was actually done, above the agenda of what is due.
+   *
+   * Above it because the tab went unread: it opened on a planning list for a
+   * manager who plans in his head. A record of the last three months is the
+   * thing all three of them look at, and ninety days is the horizon the
+   * owners plan against with their consultants.
+   */
+  const windowStart = `${today.slice(0, 7)}-01`;
+  const since = new Date(`${windowStart}T00:00:00Z`);
+  since.setUTCMonth(since.getUTCMonth() - 2);
+  const calendar = buildCalendar(
+    ledger,
+    await loadCompletedWork(since.toISOString().slice(0, 10)),
+    today,
+  );
+  // Only plots with something in the window. A chip that filters to an empty
+  // calendar is a chip nobody should be offered.
+  const busy = new Set(
+    calendar.flatMap((m) =>
+      m.weeks.flat().flatMap((d) => (d === null ? [] : d.plots.map((p) => p.plotId))),
+    ),
+  );
+  const calendarPlots = ledger.plots
+    .filter((p) => busy.has(p.id))
+    .map((p) => ({ id: p.id, label: p.label }));
   const plotLabelFor = new Map(ledger.plots.map((p) => [p.id, p.label]));
   const agenda: AgendaItem[] = [
     ...ledger.tasks
@@ -250,8 +279,12 @@ export default async function ManagerPage() {
         )}
       </Section>
 
-      {/* 3. What needs doing. */}
-      {/* 3. What the farm has committed to, and when. */}
+      {/* 3. What was actually done, then what is still to do. */}
+      <Section title="What was done" summary="the last three months" defaultOpen>
+        <WorkCalendar months={calendar} plots={calendarPlots} today={today} />
+      </Section>
+
+      {/* 4. What the farm has committed to, and when. */}
       <Agenda items={agenda} today={today} />
 
       {/* 4. What is left in his pocket. */}

@@ -135,11 +135,27 @@ Six colours and a grey. Your three choices are kept.
 One of your three users is a man, and roughly one man in twelve has some
 colour vision deficiency. At 6px, blue and purple are a coin flip for him.
 
-So: **the dot says a day is not empty and roughly what kind of work. The modal
-says what actually happened.** The colours are chosen to differ in lightness
-as well as hue, so they read as distinct even in greyscale, and the legend is
-always on screen rather than hidden behind a toggle. We are not asking anyone
-to diagnose a field from a dot.
+**An earlier draft of this document claimed the colours would also be
+distinguishable in greyscale. That turned out to be impossible, and the claim
+is withdrawn.** The arithmetic: a dot needs about 3:1 contrast against the
+cell behind it to be a reliable mark, the cell is near-white, and that caps
+any dot's luminance at roughly 0.26. Seven marks squeezed under one ceiling
+are necessarily close in lightness. Measured both ways:
+
+| | worst contrast on a cell | smallest greyscale gap |
+|---|---|---|
+| Spread for greyscale | **2.0:1** (yellow — barely visible) | 0.09 |
+| Spread for contrast *(built)* | **3.6:1** | 0.004 |
+
+Contrast wins. A dot nobody can see outdoors on a phone in Cavite sun is not
+a design, it is a decoration — and the yellow you asked for had to darken to
+gold to clear the floor.
+
+So the honest position: **hue is the channel for anyone who reads hue,
+contrast is the floor for everyone, and nothing on this screen requires
+telling two dots apart.** The dot says the day was not empty. The modal says
+what happened, in words. The legend stays on screen rather than behind a
+toggle. Nobody is asked to diagnose a field from a dot.
 
 ---
 

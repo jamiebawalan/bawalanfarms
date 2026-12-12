@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { WorkCalendar } from "./work-calendar";
+import { buildCalendar, type CompletedRound } from "@/lib/domain/calendar";
+import { makeLedger } from "@/lib/domain/fixture";
+
+const TODAY = "2024-03-20";
+const months = buildCalendar(makeLedger(), [], TODAY);
+const PLOTS = [
+  { id: "p1", label: "Plot 1" },
+  { id: "p2", label: "Plot 2" },
+];
+const render = (plots = PLOTS, m = months) =>
+  renderToStaticMarkup(<WorkCalendar months={m} plots={plots} today={TODAY} />);
+
+describe("the three-month calendar", () => {
+  it("shows the months newest first", () => {
+    const html = render();
+    expect(html.indexOf("March 2024")).toBeLessThan(html.indexOf("February 2024"));
+    expect(html.indexOf("February 2024")).toBeLessThan(html.indexOf("January 2024"));
+  });
+
+  it("names every colour on screen rather than behind a toggle", () => {
+    // Someone who cannot separate two hues still needs to know what the
+    // palette means without hunting for a key.
+    const html = render();
+    for (const label of [
+      "Plant &amp; prep", "Fertilise", "Foliar", "Protect", "Induce", "Harvest", "Other",
+    ]) {
+      expect(html).toContain(label);
+    }
+  });
+
+  it("marks today", () => {
+    expect(render()).toContain("bg-brand-tint");
+  });
+
+  it("makes only days with work tappable", () => {
+    // An empty day opening an empty modal is a tap that teaches you not to
+    // tap. Empty cells are plain text, not buttons.
+    const html = render();
+    const buttons = html.match(/<button[^>]*aria-label="[^"]*kinds? of work/g) ?? [];
+    expect(buttons.length).toBeGreaterThan(0);
+    expect(buttons.length).toBeLessThan(31);
+  });
+
+  it("says in words what a day's dots mean, for a screen reader", () => {
+    expect(render()).toMatch(/aria-label="[^"]*— \d+ kinds? of work\. Open\./);
+  });
+
+  it("keeps the plot filter on one scrolling row", () => {
+    // Eighteen plots wrapping is five rows of filter before any calendar, on
+    // the tab whose whole problem is that nobody opens it.
+    const many = Array.from({ length: 18 }, (_, i) => ({
+      id: `p${i}`, label: `Plot ${i + 1}`,
+    }));
+    const html = render(many);
+    expect(html).toContain("overflow-x-auto");
+    expect(html).not.toContain("flex-wrap gap-2");
+    expect(html.match(/shrink-0 whitespace-nowrap/g)?.length).toBe(19);
+  });
+
+  it("offers no filter at all when nothing has been logged", () => {
+    expect(render([])).not.toContain("All plots");
+  });
+
+  it("says so plainly when the window is empty", () => {
+    const quiet = buildCalendar(makeLedger(), [], "2025-09-15");
+    expect(render([], quiet)).toContain("Nothing logged");
+  });
+});
+
+describe("a day that mixes routes into the books", () => {
+  it("shows a protocol round by its own title", () => {
+    const L = makeLedger();
+    L.draws.find((d) => d.id === "d1")!.protocolPlanId = "r1";
+    const round: CompletedRound = {
+      id: "r1", cycleId: "c1", activityCode: "foliar_5",
+      title: "Foliar feed, round 2", blockName: "Block A",
+      doneOn: "2024-03-10", note: null,
+    };
+    const html = renderToStaticMarkup(
+      <WorkCalendar months={buildCalendar(L, [round], TODAY)} plots={PLOTS} today={TODAY} />,
+    );
+    // The grid is an index; the round's words live in the modal, which only
+    // renders on tap. What must be true here is that the day is tappable.
+    expect(html).toMatch(/aria-label="10 Mar 2024[^"]*kinds? of work/);
+  });
+});

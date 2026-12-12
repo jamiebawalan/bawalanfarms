@@ -10,6 +10,7 @@ import type {
   Activity, ActivityMaterial, Basis, Material, PlanState, QtyUnit,
 } from "@/lib/domain/protocol";
 import type { InputType, StockLot } from "@/lib/domain/draws";
+import type { CompletedRound } from "@/lib/domain/calendar";
 import type { ISODate } from "@/lib/domain/types";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -142,6 +143,55 @@ export type ScheduledWork = {
  * something a calendar can show, and inventing one would put work in front of
  * the crew that nobody agreed to.
  */
+/**
+ * Rounds already answered, with the day they were done.
+ *
+ * The mirror of loadScheduledWork: that one feeds the agenda of what is due,
+ * this one feeds the calendar of what happened. Answering a round writes no
+ * expense and no task, so without this the calendar would be blank on exactly
+ * the days the protocol was followed.
+ */
+export async function loadCompletedWork(since: string): Promise<CompletedRound[]> {
+  const supabase = createAdminClient();
+
+  const [plan, activities, blocks] = await Promise.all([
+    supabase
+      .from("protocol_plan")
+      .select("id, cycle_id, sub_plot_id, activity_code, done_on, note")
+      .eq("state", "done")
+      .not("done_on", "is", null)
+      .gte("done_on", since),
+    supabase.from("protocol_activities").select("code, title"),
+    supabase.from("sub_plots").select("id, name"),
+  ]);
+
+  // A missing table means the migration has not run here. Nothing done.
+  if (plan.error !== null || activities.error !== null) return [];
+
+  const titles = new Map(
+    (activities.data ?? []).map((a: Record<string, unknown>) => [
+      String(a.code),
+      String(a.title),
+    ]),
+  );
+  const blockNames = new Map(
+    (blocks.data ?? []).map((b: Record<string, unknown>) => [
+      String(b.id),
+      String(b.name),
+    ]),
+  );
+
+  return (plan.data ?? []).map((p: Record<string, unknown>) => ({
+    id: String(p.id),
+    cycleId: String(p.cycle_id),
+    activityCode: String(p.activity_code),
+    title: titles.get(String(p.activity_code)) ?? String(p.activity_code),
+    blockName: p.sub_plot_id == null ? null : blockNames.get(String(p.sub_plot_id)) ?? null,
+    doneOn: String(p.done_on) as ISODate,
+    note: p.note == null ? null : String(p.note),
+  }));
+}
+
 export async function loadScheduledWork(): Promise<ScheduledWork[]> {
   const supabase = createAdminClient();
 
