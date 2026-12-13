@@ -239,6 +239,16 @@ export default async function OwnerPage() {
           first. Pick what the work was and the whole group moves.
         </p>
         <Link
+          href="/costs/unassigned"
+          className="mt-3 block font-semibold text-brand underline underline-offset-4"
+        >
+          Costs with no plot →
+        </Link>
+        <p className="mt-1 text-sm text-ink-soft">
+          Spend the calendar and the plot figures cannot see, one at a time.
+          Tap whose plot it was, or say it really is the whole farm&apos;s.
+        </p>
+        <Link
           href="/reports"
           className="mt-3 block font-semibold text-brand underline underline-offset-4"
         >
