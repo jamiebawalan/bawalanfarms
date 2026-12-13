@@ -156,9 +156,10 @@ const MONTH_NAMES = [
 /**
  * Everything done in the window, hung on the days it happened.
  *
- * `monthsBack` is one, for a two-month window. Three fitted and read fine,
- * but the third month was mostly scrolled past: two is what fits in a glance
- * and still covers the gap between one consultant visit and the next.
+ * `monthsBack` is how far back to build. The screen opens on two months —
+ * three fitted and read fine, but the third was mostly scrolled past — and
+ * reveals the earlier ones a tap at a time, so a consultant asking when a
+ * plot was last forced can walk back to the month it happened in.
  */
 export function buildCalendar(
   ledger: Ledger,
@@ -318,6 +319,68 @@ export function dayForPlot(day: Day, plotId: string | null): Day | null {
       0,
     ),
   };
+}
+
+/**
+ * The same day with nothing on it.
+ *
+ * A filtered-out day is still a day of that month. Returning null for it
+ * would collapse the cell to the blank used for the lead-in before the 1st,
+ * and the month would lose its numbers: filtering to a quiet plot showed an
+ * empty frame with a heading, which reads as "the calendar is broken" rather
+ * than "this plot was quiet".
+ */
+export function blankDay(day: Day): Day {
+  return { ...day, bands: [], plots: [], totalCentavos: 0 };
+}
+
+/**
+ * One month, narrowed to one plot.
+ *
+ * The grid keeps its shape: every day of the month stays a day of the month
+ * and only its dots go. The first version returned null for a quiet day,
+ * which the grid draws the same as a cell outside the month — so filtering to
+ * a plot that had a slow fortnight produced a month heading above an empty
+ * frame with no dates in it.
+ */
+export function monthForPlot(month: MonthGrid, plotId: string | null): MonthGrid {
+  return {
+    ...month,
+    weeks: month.weeks.map((week) =>
+      week.map((cell) =>
+        cell === null ? null : dayForPlot(cell, plotId) ?? blankDay(cell),
+      ),
+    ),
+  };
+}
+
+/**
+ * How many months back the books have anything to show, from `today`.
+ *
+ * The calendar can only reveal months it was given, so the server builds back
+ * to the oldest work there is rather than to a round number. Capped at two
+ * years: a cycle runs about eighteen months, so two years always covers the
+ * whole of the one before this one, and nobody scrolls past that on a phone.
+ */
+export function monthsOfWork(
+  ledger: Ledger,
+  rounds: CompletedRound[],
+  today: ISODate,
+  cap = 23,
+): number {
+  const allocated = new Set(ledger.allocations.map((a) => a.expenseId));
+  const dates: string[] = [
+    ...ledger.expenses.filter((e) => allocated.has(e.id)).map((e) => e.date),
+    ...ledger.draws.filter((d) => d.reason !== "sold" && d.cycleId !== null).map((d) => d.date),
+    ...rounds.map((r) => r.doneOn),
+  ];
+  if (dates.length === 0) return 1;
+
+  const earliest = dates.reduce((a, b) => (a < b ? a : b));
+  const months =
+    (Number(today.slice(0, 4)) - Number(earliest.slice(0, 4))) * 12 +
+    (Number(today.slice(5, 7)) - Number(earliest.slice(5, 7)));
+  return Math.max(1, Math.min(cap, months));
 }
 
 function startOfMonth(year: number, month1: number): string {

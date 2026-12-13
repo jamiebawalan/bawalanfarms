@@ -5,7 +5,7 @@ import { loadLedger } from "@/lib/db/ledger";
 import { landUse, plotCostByAge } from "@/lib/domain/dashboards";
 import { Agenda } from "@/components/agenda";
 import { WorkCalendar } from "@/components/work-calendar";
-import { buildCalendar } from "@/lib/domain/calendar";
+import { buildCalendar, monthsOfWork } from "@/lib/domain/calendar";
 import type { AgendaItem } from "@/lib/domain/agenda";
 import { loadCompletedWork, loadScheduledWork } from "@/lib/db/protocol";
 import { cycleAgeMonths, groupByBand } from "@/lib/domain/age";
@@ -36,22 +36,26 @@ export default async function ManagerPage() {
   const scheduled = await loadScheduledWork();
 
   /*
-   * Two months of what was actually done, above the agenda of what is due.
+   * What was actually done, above the agenda of what is due.
    *
    * Above it because the tab went unread: it opened on a planning list for a
    * manager who plans in his head. A record of the recent past is the thing
    * all three of them look at.
+   *
+   * It opens on this month and last, and holds every earlier month that has
+   * anything in it, revealed a tap at a time. Built here rather than fetched
+   * on demand because the ledger is already in memory on this page: an older
+   * month costs a grid, not a round trip, and the whole point of the screen
+   * is answering "when was this plot last forced" without leaving it.
    */
-  const windowStart = `${today.slice(0, 7)}-01`;
-  const since = new Date(`${windowStart}T00:00:00Z`);
-  since.setUTCMonth(since.getUTCMonth() - 1);
-  const calendar = buildCalendar(
-    ledger,
-    await loadCompletedWork(since.toISOString().slice(0, 10)),
-    today,
-  );
-  // Only plots with something in the window. A chip that filters to an empty
-  // calendar is a chip nobody should be offered.
+  const CAP = 23; // Two years, counting this month. A cycle runs about 18.
+  const oldest = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+  oldest.setUTCMonth(oldest.getUTCMonth() - CAP);
+  const rounds = await loadCompletedWork(oldest.toISOString().slice(0, 10));
+  const monthsBack = monthsOfWork(ledger, rounds, today, CAP);
+  const calendar = buildCalendar(ledger, rounds, today, monthsBack);
+  // Only plots with something in the calendar. A chip that filters to a
+  // calendar with nothing on it is a chip nobody should be offered.
   const busy = new Set(
     calendar.flatMap((m) =>
       m.weeks.flat().flatMap((d) => (d === null ? [] : d.plots.map((p) => p.plotId))),
@@ -275,7 +279,7 @@ export default async function ManagerPage() {
       </Section>
 
       {/* 3. What was actually done, then what is still to do. */}
-      <Section title="What was done" summary="the last two months" defaultOpen>
+      <Section title="What was done" summary="the last two months, and back" defaultOpen>
         <WorkCalendar months={calendar} plots={calendarPlots} today={today} />
       </Section>
 

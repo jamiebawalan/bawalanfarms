@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { makeLedger } from "./fixture";
 import {
-  BANDS, bandFor, buildCalendar, dayForPlot, type CompletedRound, type Day,
+  BANDS, bandFor, blankDay, buildCalendar, dayForPlot, monthForPlot, monthsOfWork,
+  type MonthGrid,
+  type CompletedRound, type Day,
 } from "./calendar";
 
 const TODAY = "2024-06-15";
@@ -184,5 +186,79 @@ describe("filtering to one plot", () => {
   it("re-totals the money for the plot it kept", () => {
     const narrowed = dayForPlot(day, "p1")!;
     expect(narrowed.totalCentavos).toBeLessThanOrEqual(day.totalCentavos);
+  });
+});
+
+describe("filtering a whole month", () => {
+  const months = buildCalendar(makeLedger(), [], "2024-03-20");
+  const march = months[0]!;
+
+  const dated = (m: MonthGrid) =>
+    m.weeks.flat().filter((c) => c !== null).length;
+
+  it("keeps every day of the month, dots or no dots", () => {
+    // The bug this covers: a quiet day came back null, and the grid draws
+    // null the same as a cell outside the month. Filtering to a plot that
+    // had a slow fortnight showed a month heading over an empty frame — no
+    // dates at all — which reads as a broken screen, not a quiet plot.
+    expect(dated(monthForPlot(march, "p3"))).toBe(dated(march));
+    expect(dated(monthForPlot(march, "p1"))).toBe(dated(march));
+  });
+
+  it("still takes the dots off the days that plot was quiet", () => {
+    const narrowed = monthForPlot(march, "p3");
+    expect(narrowed.weeks.flat().every((c) => c === null || c.bands.length === 0))
+      .toBe(true);
+  });
+
+  it("leaves the month alone when no plot is chosen", () => {
+    const all = monthForPlot(march, null);
+    expect(dated(all)).toBe(dated(march));
+    expect(all.weeks.flat().some((c) => c !== null && c.bands.length > 0)).toBe(true);
+  });
+
+  it("empties a day without moving it", () => {
+    const day = findDay(months, "2024-03-10")!;
+    const blank = blankDay(day);
+    expect(blank.date).toBe(day.date);
+    expect(blank.bands).toEqual([]);
+    expect(blank.plots).toEqual([]);
+    expect(blank.totalCentavos).toBe(0);
+  });
+});
+
+describe("how far back there is anything to show", () => {
+  it("reaches back to the oldest work in the books", () => {
+    const ledger = makeLedger();
+    const earliest = ledger.expenses.reduce((a, e) => (a < e.date ? a : e.date), "9999");
+    const back = monthsOfWork(ledger, [], "2024-03-20");
+    const months =
+      (2024 - Number(earliest.slice(0, 4))) * 12 + (3 - Number(earliest.slice(5, 7)));
+    expect(back).toBe(Math.max(1, Math.min(23, months)));
+  });
+
+  it("counts a protocol round nothing else recorded", () => {
+    // Answering a round writes no expense and no draw. If this only read the
+    // ledger, a plot whose only trace is a round would be unreachable.
+    const round: CompletedRound = {
+      id: "r1", cycleId: "c1", activityCode: "forcing",
+      title: "Force the plot", blockName: null,
+      doneOn: "2023-06-04", note: null,
+    };
+    expect(monthsOfWork(makeLedger(), [round], "2024-03-20")).toBeGreaterThanOrEqual(9);
+  });
+
+  it("never goes back further than two years", () => {
+    const round: CompletedRound = {
+      id: "r1", cycleId: "c1", activityCode: "forcing",
+      title: "Force the plot", blockName: null,
+      doneOn: "2014-01-04", note: null,
+    };
+    expect(monthsOfWork(makeLedger(), [round], "2024-03-20")).toBe(23);
+  });
+
+  it("still gives the two-month view when the books are empty", () => {
+    const bare = { ...makeLedger(), expenses: [], draws: [], allocations: [] };
+    expect(monthsOfWork(bare, [], "2024-03-20")).toBe(1);
   });
 });
