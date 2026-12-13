@@ -17,9 +17,17 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   // Counts are never overwritten, but recording the same day twice is a slip,
   // not new information, so the later figure wins for that date.
+  // One count per block per day, and one per whole plot per day for a count
+  // that names no block: that is the unique index the table actually has
+  // (cycle_id, sub_plot_id, date, nulls not distinct), so the conflict target
+  // must name all three. sub_plot_id is sent explicitly because this screen
+  // counts the whole cycle, and the upsert has to say so.
   const { error } = await supabase
     .from("plant_count_observations")
-    .upsert(parsed.data, { onConflict: "cycle_id,date" });
+    .upsert(
+      { ...parsed.data, sub_plot_id: null },
+      { onConflict: "cycle_id,sub_plot_id,date" },
+    );
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   return NextResponse.json({ ok: true });
 }
