@@ -74,7 +74,8 @@ export async function POST(request: Request) {
       .from("leaf_measurements")
       .upsert(
         {
-          cycle_id, date, avg_length_cm: average, sample_size: plants.length, note,
+          cycle_id, date, sub_plot_id: null,
+          avg_length_cm: average, sample_size: plants.length, note,
           // The averages are recomputed by a trigger from the rows below; the
           // basis is the one thing here the rows cannot work out for themselves.
           biomass_basis: plants.some((p) => p.g != null) ? biomass_basis : null,
@@ -84,7 +85,9 @@ export async function POST(request: Request) {
           // the trigger below puts the right figure back a statement later.
           avg_weight_grams: null,
         },
-        { onConflict: "cycle_id,date" },
+        // Same unique index as the counts: (cycle_id, sub_plot_id, date),
+        // nulls not distinct. A reading taken here is for the whole cycle.
+        { onConflict: "cycle_id,sub_plot_id,date" },
       )
       .select("id")
       .single();
@@ -115,7 +118,10 @@ export async function POST(request: Request) {
   if (averaged.success) {
     const { error } = await supabase
       .from("leaf_measurements")
-      .upsert(averaged.data, { onConflict: "cycle_id,date" });
+      .upsert(
+        { ...averaged.data, sub_plot_id: null },
+        { onConflict: "cycle_id,sub_plot_id,date" },
+      );
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ ok: true });
   }
