@@ -137,14 +137,6 @@ export type InputPurchase = {
   unitCostCentavos: Centavos;
   totalCentavos: Centavos;
   supplier?: string | null;
-  /**
-   * True when the farm manager paid out of his cash advance.
-   *
-   * Buying is not a cost — that is what the stock ledger is for — but it is
-   * money gone from his pocket, and cash on hand has to know. An owner
-   * paying the supplier directly is still stock and never touches his float.
-   */
-  paidFromFloat?: boolean;
 };
 
 /**
@@ -321,7 +313,6 @@ export type Ledger = {
   leafMeasurements: LeafMeasurement[];
   leafPlants: LeafPlantReading[];
   boundaries: { plotId: string; part: string; ring: [number, number][]; areaSqm: number }[];
-  cashAdvances: { id: string; date: ISODate; amountCentavos: Centavos; note?: string | null }[];
   tasks: Task[];
   settings: FarmSettings;
 };
@@ -330,6 +321,6 @@ export const EMPTY_LEDGER: Ledger = {
   plots: [], plotAreas: [], cycles: [], expenses: [], allocations: [],
   purchases: [], inputTypes: [], draws: [], harvests: [], harvestLines: [], sales: [],
   saleLines: [], plantCounts: [], capitalAssets: [], buyers: [], products: [],
-  activities: [], crops: [], subPlots: [], leafMeasurements: [], leafPlants: [], boundaries: [], cashAdvances: [], tasks: [],
+  activities: [], crops: [], subPlots: [], leafMeasurements: [], leafPlants: [], boundaries: [], tasks: [],
   settings: DEFAULT_SETTINGS,
 };

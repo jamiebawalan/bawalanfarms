@@ -8,8 +8,6 @@ import { WorkCalendar } from "@/components/work-calendar";
 import { buildCalendar } from "@/lib/domain/calendar";
 import type { AgendaItem } from "@/lib/domain/agenda";
 import { loadCompletedWork, loadScheduledWork } from "@/lib/db/protocol";
-import { cashIsLow, cashPosition } from "@/lib/domain/cash";
-import { CashCard } from "@/components/cash-card";
 import { cycleAgeMonths, groupByBand } from "@/lib/domain/age";
 import { formatPeso, formatPesoPrecise } from "@/lib/domain/money";
 import { formatDate, formatDateShort, todayISO } from "@/lib/domain/dates";
@@ -96,8 +94,6 @@ export default async function ManagerPage() {
     plants === null || plants <= 0 ? 0 : value / plants;
   const worstCost = Math.max(1, ...rows.map((r) => r.costPerPlantCentavos ?? 0));
   const banded = groupByBand(rows, (r) => ({ cycle: cycleById.get(r.cycleId)! }), today);
-  const cash = cashPosition(ledger, today);
-  const lowOnCash = cashIsLow(cash);
   const worst = rows.find((r) => r.costPerPlantCentavos !== null) ?? null;
 
   return (
@@ -285,50 +281,6 @@ export default async function ManagerPage() {
 
       {/* 4. What the farm has committed to, and when. */}
       <Agenda items={agenda} today={today} />
-
-      {/* 4. What is left in his pocket. */}
-      <Section
-        title="Cash"
-        summary={
-          cash.startedOn === null
-            ? "not tracked yet"
-            : cash.onHandCentavos <= 0
-              ? "spent — ask for more"
-              : `${formatPeso(cash.onHandCentavos)} on hand${
-                  cash.daysRemaining === null ? "" : ` · about ${cash.daysRemaining} days`
-                }`
-        }
-        tone={lowOnCash ? (cash.onHandCentavos <= 0 ? "danger" : "warn") : undefined}
-        defaultOpen={lowOnCash}
-      >
-        <CashCard
-          onHandCentavos={cash.onHandCentavos}
-          advancedCentavos={cash.advancedCentavos}
-          spentCentavos={cash.spentCentavos}
-          startedOn={cash.startedOn}
-          lastAdvance={
-            cash.lastAdvance === null
-              ? null
-              : { date: cash.lastAdvance.date, amountCentavos: cash.lastAdvance.amountCentavos }
-          }
-          sinceLastAdvanceCentavos={cash.sinceLastAdvanceCentavos}
-          daysRemaining={cash.daysRemaining}
-          isLow={lowOnCash}
-          recent={[...ledger.cashAdvances]
-            .sort((a, b) => b.date.localeCompare(a.date))
-            .slice(0, 12)
-            .map((a) => ({ id: a.id, date: a.date, amountCentavos: a.amountCentavos, note: a.note }))}
-        />
-        {/* Cash on hand is spend, counted backwards. If a figure here looks
-            wrong the entry behind it is what needs fixing, so the list is one
-            tap away rather than back through Today. */}
-        <Link
-          href="/expenses"
-          className="mt-3 inline-block font-semibold text-brand underline underline-offset-4"
-        >
-          Every cost logged →
-        </Link>
-      </Section>
 
       <Card>
         <Link href="/owner" className="font-semibold text-brand underline underline-offset-4">

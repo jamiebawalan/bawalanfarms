@@ -3,7 +3,7 @@
  *
  * Kept out of the main ledger on purpose. The ledger loads on every page and
  * the protocol is needed on one, so putting 66 activities and 110 dose rows
- * into it would make the cash screen pay for the plot screen's data.
+ * into it would make every other screen pay for the plot screen's data.
  */
 
 import type {
