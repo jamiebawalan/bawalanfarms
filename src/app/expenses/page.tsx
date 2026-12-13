@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
-import { Card, Empty, Money, Page } from "@/components/ui";
+import { Card, Empty, Money, Note, Page } from "@/components/ui";
 import { loadLedger } from "@/lib/db/ledger";
 import { formatDate } from "@/lib/domain/dates";
 import { formatPeso } from "@/lib/domain/money";
 import { FARM_WIDE_REASONS } from "@/lib/domain/types";
 import { labelFor } from "@/lib/domain/labels";
+import { unassignedCosts } from "@/lib/domain/unassigned";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,14 @@ export default async function ExpensesPage({
     (onPlot.get(a.expenseId) ?? onPlot.set(a.expenseId, new Set()).get(a.expenseId)!)
       .add(a.plotId);
   }
+
+  /*
+   * The costs with no plot are not reachable by any of the chips below — a
+   * plot filter cannot show you the entries that have no plot. So the way to
+   * them is said out loud here, which is the screen somebody is already on
+   * when they notice a plot's figures look light.
+   */
+  const unassigned = unassignedCosts(ledger, activityLabel);
 
   const chosen = ledger.plots.find((p) => p.id === plotFilter) ?? null;
   const shown = chosen
@@ -71,6 +80,16 @@ export default async function ExpensesPage({
         </Link>
       }
     >
+      {unassigned.costs.length === 0 ? null : (
+        <Note tone="warn">
+          <Link href="/costs/unassigned" className="font-semibold underline underline-offset-4">
+            {unassigned.costs.length} costs have no plot
+          </Link>{" "}
+          — no chip below reaches them, and the work calendar does not show
+          them. They can be answered one at a time.
+        </Note>
+      )}
+
       <div className="mb-4 flex flex-wrap gap-2">
         <FilterChip href="/expenses" label="All" selected={chosen === null} />
         {plotsWithCosts.map((p) => (
@@ -117,6 +136,9 @@ export default async function ExpensesPage({
                             ? `Whole farm (${FARM_WIDE_REASONS[e.farmWideReason!]?.split(" — ")[0] ?? ""})`
                             : e.attribution === "capital"
                               ? "Equipment"
+                              : plots.length === 0
+                              ? // Said plainly rather than as an empty "Plot ".
+                                "No plot — tap to say whose"
                               : `Plot ${plots.join(", ")}`}
                           {e.revisedAt ? " · corrected" : ""}
                         </div>

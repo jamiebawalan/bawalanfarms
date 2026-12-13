@@ -93,6 +93,9 @@ export async function loadLedger(): Promise<Ledger> {
     amountCentavos: Number(e.amount_centavos),
     paidTo: e.paid_to, note: e.note,
     revisedAt: e.revised_at ?? null,
+    importKey: e.import_key ?? null,
+    // Undefined until 0040 has run, which reads as "nobody has looked at it".
+    plotConfirmedAt: e.plot_confirmed_at ?? null,
   }));
   const live = new Set(liveExpenses.map((e) => e.id));
 

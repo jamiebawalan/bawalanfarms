@@ -115,6 +115,14 @@ export type Expense = {
   note?: string | null;
   /** Set when the entry has been corrected since it was first saved. */
   revisedAt?: string | null;
+  /** Set by the spreadsheet import, so an imported row can be told apart. */
+  importKey?: string | null;
+  /**
+   * When somebody confirmed this cost belongs to no single plot. Only the
+   * unassigned-costs queue writes it, and it is what stops that queue asking
+   * the same question twice.
+   */
+  plotConfirmedAt?: string | null;
 };
 
 export type Allocation = {
