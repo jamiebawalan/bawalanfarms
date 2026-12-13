@@ -3,13 +3,15 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Chip, Empty, cx } from "./ui";
-import { BANDS, dayForPlot, type Band, type Day, type MonthGrid } from "@/lib/domain/calendar";
+import {
+  BANDS, monthForPlot, type Band, type Day, type MonthGrid,
+} from "@/lib/domain/calendar";
 import { formatPeso } from "@/lib/domain/money";
 import { formatDate } from "@/lib/domain/dates";
 import type { Route } from "next";
 
 /**
- * Two months of what was actually done.
+ * What was actually done, two months at a glance and further back on a tap.
  *
  * The dots are an index, not a report: one says the day was not empty and
  * roughly what kind of day it was. What actually happened is in the modal.
@@ -53,31 +55,33 @@ const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 export type PlotOption = { id: string; label: string };
 
 export function WorkCalendar({
-  months, plots, today,
+  months, plots, today, openWith = 2,
 }: {
   months: MonthGrid[];
   plots: PlotOption[];
   today: string;
+  /** Months visible before anything is revealed. Newest first. */
+  openWith?: number;
 }) {
   // Not remembered between visits, on purpose: a filter you forgot you set
   // is a calendar that lies to you at a glance.
   const [plotId, setPlotId] = useState<string | null>(null);
   const [open, setOpen] = useState<Day | null>(null);
+  // This month and last. Earlier ones are already here and are revealed a
+  // month at a time: the farm's year is long, and a screen that opens on all
+  // of it buries the fortnight everyone actually came to look at.
+  const [shown, setShown] = useState(openWith);
 
   const filtered = useMemo(
     () =>
-      months.map((m) => ({
-        ...m,
-        weeks: m.weeks.map((w) =>
-          w.map((cell) => (cell === null ? null : dayForPlot(cell, plotId))),
-        ),
-      })),
-    [months, plotId],
+      months.slice(0, shown).map((m) => monthForPlot(m, plotId)),
+    [months, plotId, shown],
   );
 
   const anything = filtered.some((m) =>
     m.weeks.some((w) => w.some((c) => c !== null && c.bands.length > 0)),
   );
+  const earlier = months[shown] ?? null;
 
   return (
     <>
@@ -134,8 +138,9 @@ export function WorkCalendar({
 
         {!anything ? (
           <Empty>
-            Nothing logged on {plotId === null ? "the farm" : "this plot"} in the last
-            two months.
+            Nothing logged on {plotId === null ? "the farm" : "this plot"} in{" "}
+            {filtered.length === 1 ? "this month" : `these ${filtered.length} months`}.
+            {earlier === null ? "" : " There are earlier months below."}
           </Empty>
         ) : null}
 
@@ -169,6 +174,22 @@ export function WorkCalendar({
             </div>
           </section>
         ))}
+
+        {/*
+          * Named with the month it opens, not "show more". On a screen whose
+          * whole point is when something happened, the person is looking for
+          * a month, and the button should say whether this tap is the one
+          * that gets them there.
+          */}
+        {earlier === null ? null : (
+          <button
+            type="button"
+            onClick={() => setShown((n) => n + 1)}
+            className="min-h-12 w-full rounded-xl border-2 border-line-strong bg-paper px-4 font-semibold text-ink active:bg-paper-sunk"
+          >
+            Show {earlier.label}
+          </button>
+        )}
       </div>
 
       {open === null ? null : <DayModal day={open} onClose={() => setOpen(null)} />}

@@ -87,3 +87,36 @@ describe("a day that mixes routes into the books", () => {
     expect(html).toMatch(/aria-label="10 Mar 2024[^"]*kinds? of work/);
   });
 });
+
+describe("reaching the months before last", () => {
+  // Twelve months back, so there is something to reveal.
+  const deep = buildCalendar(makeLedger(), [], TODAY, 11);
+  const show = (openWith?: number) =>
+    renderToStaticMarkup(
+      <WorkCalendar months={deep} plots={PLOTS} today={TODAY} openWith={openWith} />,
+    );
+
+  it("opens on this month and last, whatever it was given", () => {
+    // The question everyone opens the tab with is about the last fortnight.
+    // A year of grids above the agenda buries it.
+    const headings = (html: string) =>
+      [...html.matchAll(/tracking-wide text-ink-soft">([A-Z][a-z]+ \d{4})</g)]
+        .map((m) => m[1]);
+    expect(headings(show())).toEqual(["March 2024", "February 2024"]);
+    expect(headings(show(4))).toEqual([
+      "March 2024", "February 2024", "January 2024", "December 2023",
+    ]);
+  });
+
+  it("names the month the next tap opens, not 'show more'", () => {
+    // On a screen whose whole point is when something happened, the person
+    // is looking for a month, and the button should say whether this tap is
+    // the one that gets them there.
+    expect(show()).toContain("Show January 2024");
+    expect(show(3)).toContain("Show December 2023");
+  });
+
+  it("offers nothing more once the oldest month is on screen", () => {
+    expect(show(deep.length)).not.toContain("Show ");
+  });
+});

@@ -7,6 +7,21 @@ what changed once it could be seen.
 fine, but the third month was mostly scrolled past. Two is what fits in a
 glance and still spans the gap between consultant visits.
 
+**Earlier months are reachable, a tap at a time.** Two months answers "what
+happened lately". It does not answer "when was this plot last forced", which
+is the question a consultant actually asks, and on an eighteen-month cycle the
+answer is often further back than last month. So the page builds every month
+that has anything in it, back two years, and shows two of them; a button named
+with the next month opens it. Named with the month rather than "show more",
+because the person is looking for a month and the button should say whether
+this tap is the one that gets them there.
+
+**A filtered day keeps its number.** Narrowing to one plot used to return
+nothing for a day that plot was quiet, and the grid draws "nothing" the same
+way it draws the blanks before the 1st. Filtering to a quiet plot therefore
+produced a month heading over an empty frame with no dates in it — which reads
+as a broken screen rather than a quiet plot. The day stays; only its dots go.
+
 ---
 
 ## 1. The premise needs one correction first
