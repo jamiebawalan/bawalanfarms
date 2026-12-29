@@ -18,7 +18,8 @@ export async function loadLedger(): Promise<Ledger> {
   const [
     plots, plotAreas, cycles, expenses, allocations, purchases, draws, inputTypes,
     harvests, harvestLines, sales, saleLines, plantCounts, capitalAssets,
-    buyers, products, activities, crops, subPlots, leaves, leafPlants, boundaries, tasks,
+    buyers, products, activities, crops, subPlots, leaves, leafPlants,
+    labReports, labDeterminations, labResults, boundaries, tasks,
     settings,
   ] = await Promise.all([
     supabase.from("plots").select("*").order("sort_order"),
@@ -46,6 +47,9 @@ export async function loadLedger(): Promise<Ledger> {
     // wrong number on a screen is worse than no number.
     supabase.from("leaf_measurements").select("*").is("superseded_at", null),
     supabase.from("leaf_plant_readings").select("*"),
+    supabase.from("lab_reports").select("*"),
+    supabase.from("lab_determinations").select("*").order("sort_order"),
+    supabase.from("lab_results").select("*"),
     supabase.from("plot_boundaries").select("*"),
     supabase.from("tasks").select("*"),
     supabase.from("farm_settings").select("*"),
@@ -226,6 +230,21 @@ export async function loadLedger(): Promise<Ledger> {
         r.weight_grams === null || r.weight_grams === undefined
           ? null
           : Number(r.weight_grams),
+    })),
+    labReports: optional<any>(labReports, "lab reports").map((r) => ({
+      id: r.id, reportNo: r.report_no, kind: r.kind,
+      laboratory: r.laboratory ?? "",
+      sampledOn: r.sampled_on, issuedOn: r.issued_on ?? null,
+      analysisNote: r.analysis_note ?? null, note: r.note ?? null,
+    })),
+    labDeterminations: optional<any>(labDeterminations, "lab determinations").map((d) => ({
+      code: d.code, label: d.label, unit: d.unit ?? "", kind: d.kind,
+      method: d.method ?? null, sortOrder: Number(d.sort_order),
+      active: d.active ?? true,
+    })),
+    labResults: optional<any>(labResults, "lab results").map((r) => ({
+      reportId: r.report_id, plotId: r.plot_id, determination: r.determination,
+      labCode: r.lab_code ?? null, value: Number(r.value),
     })),
     boundaries: optional<any>(boundaries, "plot boundaries").map((b) => ({
       plotId: b.plot_id, part: b.part,

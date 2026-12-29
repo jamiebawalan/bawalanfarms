@@ -8,6 +8,7 @@ import { LeafTracker, PlotTasks } from "@/components/plot-actions";
 import { ProfitProjection } from "@/components/profit-projection";
 import { Suggestions } from "@/components/suggestions";
 import { PlotPhotos } from "@/components/plot-photos";
+import { LabResults } from "@/components/lab-results";
 import { ProtocolPlan, type PlanSuggestion } from "@/components/protocol-plan";
 import { UseInputs, type ShelfItem } from "@/components/use-inputs";
 import { SubPlots } from "@/components/sub-plots";
@@ -15,6 +16,7 @@ import { readMarks } from "@/lib/domain/annotations";
 import { blockedFraction, subPlotLedger } from "@/lib/domain/subplots";
 import { createAdminClient } from "@/lib/supabase/server";
 import { evenness, readingsFor } from "@/lib/domain/leaf";
+import { labReportsFor } from "@/lib/domain/lab";
 import { loadLedger } from "@/lib/db/ledger";
 import { loadProtocol, loadStock } from "@/lib/db/protocol";
 import {
@@ -90,6 +92,9 @@ export default async function CyclePage({
   );
 
   const readings = readingsFor(ledger, id);
+  // Lab results belong to the plot, not to this cycle: a soil test taken
+  // before the last crop went in is still what is in this ground.
+  const labReports = labReportsFor(ledger, cycle.plotId);
   const plotTasks = ledger.tasks.filter(
     (t) => t.cycleId === id || (t.plotId !== null && t.plotId === cycle.plotId),
   );
@@ -454,6 +459,8 @@ export default async function CyclePage({
         target={cycle.targetForcingDate}
         closed={pnl.isClosed}
       />
+
+      <LabResults reports={labReports} />
 
       {pnl.isClosed ? null : (
         <Suggestions cycleId={id} plotId={cycle.plotId} />

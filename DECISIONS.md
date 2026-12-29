@@ -220,3 +220,26 @@ additionally refuses anything more than 30 days out or earlier than 2015.
 
 Nine rows in the old book were dated a year late. A confirmation dialog catches
 a slip; a constraint catches a script.
+
+### Lab results are shown, not judged
+
+`0042` stores soil and leaf-tissue results per plot, and the plot page prints
+them. It stops there. The protocol decides DAP against ammonium sulfate on soil
+P in ppm and the MOP rate on soil K in ppm, but the BSWM certificate reports
+exchangeable potassium in cmol/kg — a different quantity, not a different name
+for the same one. Converting it needs a factor nobody on the farm has agreed to
+yet, and a threshold crossed by an assumed conversion would be worse than no
+threshold at all. The screen says so, in a line under the soil figures.
+
+**To close it:** agree the conversion with the consultant, then compute it in
+`src/lib/domain/lab.ts` beside the stored value — never instead of it. The unit
+stays on `lab_determinations`, so the number as the lab gave it survives.
+
+### The laboratory's analysis dates are kept verbatim
+
+The soil certificate of 18 December 2026 reads "Date of Analysis: Dec 14 - Nov
+25, 2026", which runs backwards. It is a typo at the lab, and the farm has no
+authority to correct someone else's certificate. `lab_reports.analysis_note`
+holds the lab's own wording as text; nothing in the app reads it. The dates the
+app does use — when the sample was taken, when the report was issued — are
+columns, and both are sound.
