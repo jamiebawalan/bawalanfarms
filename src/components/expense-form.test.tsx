@@ -185,6 +185,30 @@ describe("the kind of money, corrected", () => {
   });
 });
 
+describe("a cost moved into the equipment register", () => {
+  /*
+   * The chainsaw: logged as an ordinary cost on a plot, because the list had
+   * no word for an implement at the time. Moving it to Equipment is allowed
+   * now, and it takes the money off that plot — said before the save, not
+   * after it. The warning belongs to the move, so a purchase that was always
+   * equipment must not carry it.
+   */
+  it("does not warn a purchase that was equipment all along", () => {
+    const html = render({
+      attribution: "capital",
+      category: "Machines",
+      allocations: [],
+      capitalAsset: { name: "Knapsack sprayer", usefulLifeMonths: 60 },
+    });
+    expect(html).toContain("written down over");
+    expect(html).not.toContain("This takes the cost off");
+  });
+
+  it("offers Equipment as somewhere a correction can move a cost", () => {
+    expect(render({ attribution: "direct" })).toContain("Equipment");
+  });
+});
+
 describe("an equipment purchase, corrected", () => {
   it("opens on the asset it created, so its price can be fixed in one place", () => {
     const html = render({
