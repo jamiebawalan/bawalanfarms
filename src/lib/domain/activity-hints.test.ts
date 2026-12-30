@@ -19,10 +19,39 @@ const ACTIVITIES: ActivityOption[] = [
   A("gather_material", "Gather planting material", "Planting"),
   A("buy_material", "Buy planting material", "Planting"),
   A("prep_material", "Prepare material (sort, cut, pack)", "Planting"),
+  A("harrow", "Disc harrow", "Land prep"),
+  A("moldboard", "Moldboard plough (turn over)", "Land prep"),
+  A("araro", "Araro (carabao plough, shallow)", "Land prep"),
+  A("tractor_hire", "Tractor (other work)", "Machines"),
   A("other", "Other (say what, in the note)", "Other"),
 ];
 
 const codes = (text: string) => hintsFor(text, ACTIVITIES).map((h) => h.code);
+
+describe("the words for ploughing", () => {
+  /*
+   * A disk plow is a disc harrow. Nothing in the list was called that, so
+   * "disk plow" matched no activity at all and the only way to file it was
+   * to leave it under Other.
+   */
+  it("finds the harrow from every name the farm gives it", () => {
+    expect(codes("disk plow")).toContain("harrow");
+    expect(codes("Disc Plough Plot 17")).toContain("harrow");
+    expect(codes("disk harrow")).toContain("harrow");
+    expect(codes("suyod")).toContain("harrow");
+  });
+
+  it("offers the machine for a bare plough, and the carabao for araro", () => {
+    expect(codes("plowing")).toContain("moldboard");
+    expect(codes("araro ng kalabaw")).toContain("araro");
+  });
+
+  it("reaches tractor hire from the words for renting one", () => {
+    expect(codes("tractor rental")).toContain("tractor_hire");
+    expect(codes("hired tractor")).toContain("tractor_hire");
+    expect(codes("arkila ng traktora")).toContain("tractor_hire");
+  });
+});
 
 describe("finding the activity from what was typed", () => {
   /*

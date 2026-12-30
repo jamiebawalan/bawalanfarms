@@ -10,6 +10,7 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/server";
+import { EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/domain/types";
 
 /**
  * Codes kept active through 0032 because their meaning was unsettled.
@@ -36,6 +37,22 @@ export type ReviewRow = {
   /** A worked example, so a vague phrase can be placed. */
   sampleNote: string | null;
   sampleDate: string | null;
+  /**
+   * The kind of money the group is filed under, in schema order.
+   *
+   * Usually one. More than one means the same phrase was used for a hired
+   * tractor one week and a crew the next, and the screen has to say so rather
+   * than offer to set a single answer over both.
+   */
+  categories: ExpenseCategory[];
+  /**
+   * The entry itself, when the group is only one.
+   *
+   * A phrase used once is a cost, not a category of cost, and everything else
+   * that might be wrong with it — the plot, the date, the amount — is on the
+   * correction form rather than here.
+   */
+  onlyId: string | null;
 };
 
 export async function loadCostReview(): Promise<ReviewRow[]> {
@@ -44,7 +61,7 @@ export async function loadCostReview(): Promise<ReviewRow[]> {
   const [expenses, activities] = await Promise.all([
     supabase
       .from("expenses")
-      .select("activity, activity_other_note, note, amount_centavos, date")
+      .select("id, activity, activity_other_note, note, amount_centavos, date, category")
       .is("voided_at", null)
       .is("legacy_activity", null),
     supabase.from("activities").select("code, label"),
@@ -79,10 +96,19 @@ export async function loadCostReview(): Promise<ReviewRow[]> {
         pesos,
         sampleNote: isOther ? null : ((e.note as string | null) ?? null),
         sampleDate: (e.date as string | null) ?? null,
+        categories: [e.category as ExpenseCategory],
+        onlyId: String(e.id),
       });
     } else {
       existing.entries += 1;
       existing.pesos += pesos;
+      existing.onlyId = null;
+      const cat = e.category as ExpenseCategory;
+      if (!existing.categories.includes(cat)) {
+        existing.categories = EXPENSE_CATEGORIES.filter(
+          (c) => c === cat || existing.categories.includes(c),
+        );
+      }
       // Keep the first note that says anything, as the worked example.
       if (existing.sampleNote === null && typeof e.note === "string" && e.note !== "") {
         existing.sampleNote = e.note;
