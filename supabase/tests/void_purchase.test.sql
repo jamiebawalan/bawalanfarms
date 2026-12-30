@@ -121,9 +121,10 @@ rollback;
 -- ---------------------------------------------------------------------------
 -- The shape that stopped the first run. Since Use inputs started drawing
 -- oldest-first, a second copy of a repeated purchase can have real draws
--- against it. 0044 must take off what it safely can, leave that one standing,
--- and above all not raise — a correction to a few rows taking the schema down
--- with it is what made the first attempt expensive.
+-- against it. Any correction written against these rules must take off what
+-- it safely can, leave that one standing, and above all not raise — a
+-- correction to a few rows taking the schema down with it is what made the
+-- first attempt expensive.
 
 begin;
 
