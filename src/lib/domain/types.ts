@@ -278,6 +278,25 @@ export type LabResult = {
   value: number;
 };
 
+/**
+ * How a result reads against its target. Ordered low to high, and the order
+ * matters: the screen sorts and colours by it.
+ */
+export type LabBand = "very_low" | "suboptimal" | "optimal" | "high";
+
+/** One band of one determination, and where its numbers came from. */
+export type LabRange = {
+  determination: string;
+  band: LabBand;
+  unit: string;
+  /** Inclusive. Null means the band is open at the bottom. */
+  lowerValue: number | null;
+  /** Exclusive, so bands meet without overlapping. Null means open at the top. */
+  upperValue: number | null;
+  source: string;
+  note: string | null;
+};
+
 export type Task = {
   id: string;
   plotId: string | null;
@@ -392,6 +411,7 @@ export type Ledger = {
   labReports: LabReport[];
   labDeterminations: LabDetermination[];
   labResults: LabResult[];
+  labRanges: LabRange[];
   nutrients: Nutrient[];
   inputNutrients: InputNutrient[];
   boundaries: { plotId: string; part: string; ring: [number, number][]; areaSqm: number }[];
@@ -405,7 +425,7 @@ export const EMPTY_LEDGER: Ledger = {
   saleLines: [], plantCounts: [], capitalAssets: [], buyers: [], products: [],
   activities: [], crops: [], subPlots: [], leafMeasurements: [], leafPlants: [],
   nutrients: [], inputNutrients: [],
-  labReports: [], labDeterminations: [], labResults: [],
+  labReports: [], labDeterminations: [], labResults: [], labRanges: [],
   boundaries: [], tasks: [],
   settings: DEFAULT_SETTINGS,
 };

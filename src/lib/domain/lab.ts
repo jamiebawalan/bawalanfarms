@@ -1,4 +1,4 @@
-import type { ISODate, LabKind, Ledger } from "./types";
+import type { ISODate, LabBand, LabKind, LabRange, Ledger } from "./types";
 
 /**
  * Laboratory results, read per plot.
@@ -8,10 +8,11 @@ import type { ISODate, LabKind, Ledger } from "./types";
  * ever had for plot 14, newest first. These functions turn the one shape into
  * the other.
  *
- * Nothing here judges a number. The protocol's thresholds are written in
- * different units from the ones the BSWM reports (it asks about soil K in ppm;
- * the certificate gives cmol/kg), and a verdict computed across that gap would
- * be worse than no verdict. The app shows what the lab said.
+ * A number is judged only where the farm has supplied a target for it, in the
+ * target's own unit (0051). Where it has not, the result is shown with no
+ * verdict at all rather than an assumed one: the protocol asks about soil K in
+ * ppm and the certificate gives cmol/kg, and a green chip computed across that
+ * gap would be worse than no chip.
  */
 
 export type LabValue = {
@@ -21,7 +22,115 @@ export type LabValue = {
   unit: string;
   value: number;
   method: string | null;
+  /** How it reads against its target, or null when there is no target. */
+  band: LabBand | null;
+  /**
+   * The optimal band's range, written out — "100.00 to 200.00 mg/kg". Null
+   * when no optimal band has been entered for this determination.
+   */
+  expected: string | null;
+  /** Where the target came from. Null together with `band`. */
+  source: string | null;
+  /** The result and its band on one axis. Null when there is no target. */
+  bar: LabBar | null;
 };
+
+/** Low to high. The screen colours and sorts by this order. */
+export const LAB_BANDS: LabBand[] = ["very_low", "suboptimal", "optimal", "high"];
+
+export const LAB_BAND_LABELS: Record<LabBand, string> = {
+  very_low: "Very low",
+  suboptimal: "Suboptimal",
+  optimal: "Optimal",
+  high: "High",
+};
+
+/**
+ * Which band a value falls in, or null when this determination has no target.
+ *
+ * The lower bound is inclusive and the upper exclusive, so bands meet without
+ * overlapping and a value of exactly 200 is high when optimal runs 100 to 200.
+ *
+ * A range whose unit does not match the result's is not applied. The database
+ * refuses to store one (0051), and this is the same refusal on the way out:
+ * two layers, because the thing being prevented is a plot being called healthy
+ * on arithmetic nobody did.
+ */
+export function bandFor(
+  ranges: LabRange[], determination: string, unit: string, value: number,
+): LabRange | null {
+  const applicable = ranges.filter(
+    (r) => r.determination === determination && r.unit === unit,
+  );
+  for (const range of applicable) {
+    const aboveFloor = range.lowerValue === null || value >= range.lowerValue;
+    const belowCeiling = range.upperValue === null || value < range.upperValue;
+    if (aboveFloor && belowCeiling) return range;
+  }
+  return null;
+}
+
+/**
+ * Where a result and its recommended range sit on one axis, as percentages.
+ *
+ * The analysis Jamie works from draws each nutrient as a bar against a shaded
+ * recommended band, and that picture answers "how far off are we" in a way a
+ * number beside a number does not: plot 14's potassium at 1.82 against a
+ * floor of 3.0 is obviously half of what it should be, which "1.82%, target
+ * 3.00 to 6.50%" makes you work out.
+ *
+ * The axis is scaled to whichever is larger, the value or the top of the
+ * band, plus a margin — so a result far above the band still fits and still
+ * reads as far above, and a result inside the band does not fill the track.
+ */
+export type LabBar = {
+  /** Where the bar ends, 0 to 100. */
+  valuePct: number;
+  /** Where the shaded recommended band starts and ends, 0 to 100. */
+  bandStartPct: number;
+  bandEndPct: number;
+};
+
+export function labBar(ranges: LabRange[], determination: string, unit: string, value: number):
+  LabBar | null {
+  const optimal = ranges.find(
+    (r) => r.determination === determination && r.unit === unit && r.band === "optimal",
+  );
+  if (optimal === undefined) return null;
+  const { lowerValue: low, upperValue: high } = optimal;
+  if (low === null || high === null) return null;
+  // A tenth of headroom above whichever is taller, so nothing touches the end
+  // of the track and "above the band" stays visibly above it.
+  const axis = Math.max(value, high) * 1.1;
+  if (!(axis > 0)) return null;
+  const pct = (n: number) => Math.max(0, Math.min(100, (n / axis) * 100));
+  return {
+    valuePct: pct(value),
+    bandStartPct: pct(low),
+    bandEndPct: pct(high),
+  };
+}
+
+/**
+ * The optimal band written out, for showing beside the result.
+ *
+ * An open-ended optimal band reads as "at least" or "below" rather than as a
+ * range with a missing half, which would look like a bug.
+ */
+export function expectedRange(ranges: LabRange[], determination: string, unit: string):
+  string | null {
+  const optimal = ranges.find(
+    (r) => r.determination === determination && r.unit === unit && r.band === "optimal",
+  );
+  if (optimal === undefined) return null;
+  const { lowerValue: low, upperValue: high } = optimal;
+  if (low !== null && high !== null) {
+    return `${low.toFixed(2)} to ${formatLabValue(high, unit)}`;
+  }
+  if (low !== null) return `at least ${formatLabValue(low, unit)}`;
+  if (high !== null) return `below ${formatLabValue(high, unit)}`;
+  return null;
+}
 
 export type PlotLabReport = {
   reportNo: string;
@@ -68,12 +177,17 @@ export function labReportsFor(ledger: Ledger, plotId: string): PlotLabReport[] {
       };
       byReport.set(report.id, entry);
     }
+    const range = bandFor(ledger.labRanges, det.code, det.unit, result.value);
     entry.values.push({
       determination: det.code,
       label: det.label,
       unit: det.unit,
       value: result.value,
       method: det.method,
+      band: range === null ? null : range.band,
+      expected: expectedRange(ledger.labRanges, det.code, det.unit),
+      source: range === null ? null : range.source,
+      bar: labBar(ledger.labRanges, det.code, det.unit, result.value),
     });
   }
 
