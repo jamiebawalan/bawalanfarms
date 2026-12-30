@@ -14,6 +14,7 @@ const ACTIVITIES: ActivityOption[] = [
   A("peanut_seed", "Peanut seed (binhi)", "Peanut"),
   A("peanut_shell", "Shell the seed (himay)", "Peanut"),
   A("admin", "Admin, subscriptions, office", "Overheads"),
+  A("admin_salary", "Salary (running the farm)", "Overheads"),
   A("vehicle", "Vehicles (not farm machines)", "Overheads"),
   A("stack_haul", "Stack and haul", "Harvest"),
   A("gather_material", "Gather planting material", "Planting"),
@@ -159,5 +160,19 @@ describe("planting material, bought or our own", () => {
 
   it("does not offer buying when the note is about our own pile", () => {
     expect(codes("Suwe gathering plot 4")).not.toContain("buy_material");
+  });
+});
+
+describe("the words for a salary", () => {
+  /*
+   * The farm pays a monthly salary for running the place. Before 0050 there
+   * was no activity for it and no word that found one, so it would have gone
+   * in under "Other" — the line this whole file exists to empty.
+   */
+  it("finds the salary activity from the words the farm uses", () => {
+    expect(codes("salary")).toContain("admin_salary");
+    expect(codes("Sahod December")).toContain("admin_salary");
+    expect(codes("sweldo")).toContain("admin_salary");
+    expect(codes("payroll")).toContain("admin_salary");
   });
 });

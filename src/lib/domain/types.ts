@@ -18,6 +18,7 @@ export type ExpenseCategory =
   | "Farm Transport"
   | "Selling Transport"
   | "Machines"
+  | "Admin"
   | "Miscellaneous";
 
 export const EXPENSE_CATEGORIES: readonly ExpenseCategory[] = [
@@ -26,6 +27,10 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategory[] = [
   "Farm Transport",
   "Selling Transport",
   "Machines",
+  // Money paid for running the farm rather than for working a plot — the
+  // management salary above all. It was Miscellaneous until 0049, where the
+  // reasoning is written down.
+  "Admin",
   "Miscellaneous",
 ] as const;
 

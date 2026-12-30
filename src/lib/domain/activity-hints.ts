@@ -59,6 +59,12 @@ const SYNONYMS: Record<string, string[]> = {
   infrastructure: ["kubo", "construction", "building", "shed", "fence"],
   fetch_water: ["igib", "fetch water", "water"],
   admin: ["subscription", "chatgpt", "office", "newspaper", "courier", "stapler"],
+  // A salary is written down in three languages on this farm, and "sahod" is
+  // the word that gets typed.
+  admin_salary: [
+    "salary", "salaries", "sahod", "suweldo", "sweldo", "monthly pay",
+    "payroll",
+  ],
   travel_training: ["agrilink", "trip", "seminar", "training", "conference"],
   crew_other: ["accomodation", "accommodation", "lodging", "lodge"],
   vehicle: ["hilux", "byd", "scooter", "motor", "taillight", "car "],
