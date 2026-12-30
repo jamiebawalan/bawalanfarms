@@ -1,5 +1,5 @@
 import { Card, Empty, Note, Page, Stat, StatGrid } from "@/components/ui";
-import { LiquidateForm, VoidLot } from "@/components/inputs-client";
+import { LiquidateForm, Purchases } from "@/components/inputs-client";
 import { loadStockScreen } from "@/lib/db/stock-screen";
 import { formatDate } from "@/lib/domain/dates";
 import { formatPeso } from "@/lib/domain/money";
@@ -17,12 +17,12 @@ export const dynamic = "force-dynamic";
  * actually in the shed, and what has left it without going onto a plot.
  */
 export default async function InputsPage() {
-  const { lots, open, stockValueCentavos, lotOptions } = await loadStockScreen();
+  const { lots, stockValueCentavos, shelfItems, shed } = await loadStockScreen();
 
   return (
     <Page title="Stock" subtitle="What is in the shed.">
       <StatGrid>
-        <Stat label="Lots open" value={String(open.length)} />
+        <Stat label="Things in stock" value={String(byInput(lots).length)} />
         <Stat
           label="Stock on hand"
           value={formatPeso(stockValueCentavos)}
@@ -31,7 +31,7 @@ export default async function InputsPage() {
       </StatGrid>
 
       <Card title="Sell surplus">
-        <LiquidateForm lots={lotOptions} />
+        <LiquidateForm items={shelfItems} shed={shed} />
       </Card>
 
       <Card title="What is in the shed">
@@ -42,10 +42,15 @@ export default async function InputsPage() {
             {byInput(lots).map((g) => (
               <li key={g.inputType} className="py-3">
                 {/*
-                  * One figure per thing, because that is the question being
-                  * asked: how much urea is there. The lots under it are where
-                  * the money is kept — six of them at one price answered the
-                  * question six times and never once added up.
+                  * One figure per thing, and nothing else by default.
+                  *
+                  * The shed holds urea, not six purchases of urea. Listing the
+                  * purchases answered the question as many times as there had
+                  * been trips to town, and never once added up — which is how
+                  * 1,000 kg the farm had never bought came to be standing in
+                  * it for a month. The purchases are still kept, because that
+                  * is where the money is and how a repeat gets corrected, but
+                  * they are bookkeeping and they fold away.
                   */}
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="font-semibold">{g.label}</span>
@@ -53,37 +58,10 @@ export default async function InputsPage() {
                     {g.onHand} {g.unit}
                   </span>
                 </div>
-                <ul className="mt-1">
-                  {g.lots.map((l) => (
-                    <li key={l.id} className="py-0.5">
-                      <div className="flex items-baseline justify-between gap-3 text-sm text-ink-soft">
-                        <span>
-                          {formatDate(l.date)}
-                          {l.supplier ? ` · ${l.supplier}` : ""}
-                          {l.sold > 0 ? ` · ${l.sold} ${l.unit} sold off` : ""}
-                        </span>
-                        <span className="tabular">
-                          {l.remaining} of {l.quantity} {l.unit} ·{" "}
-                          {formatPeso(l.totalCentavos)}
-                        </span>
-                      </div>
-                      {/*
-                        * Only where nothing has been drawn from it. A lot that
-                        * has fed a plot is a lot the farm had, whatever the
-                        * paperwork says.
-                        */}
-                      {l.untouched ? (
-                        <VoidLot
-                          id={l.id}
-                          label={l.label}
-                          date={l.date}
-                          quantity={l.quantity}
-                          unit={l.unit}
-                        />
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
+                <div className="text-sm text-ink-soft">
+                  {formatPeso(g.valueCentavos)} in the shed
+                </div>
+                <Purchases label={g.label} lots={g.lots} />
               </li>
             ))}
           </ul>
@@ -114,6 +92,7 @@ function byInput<
     unit: string;
     date: string;
     remaining: number;
+    remainingValueCentavos: number;
   },
 >(lots: readonly T[]) {
   const groups = new Map<string, { inputType: string; label: string; unit: string; lots: T[] }>();
@@ -134,6 +113,7 @@ function byInput<
     .map((g) => ({
       ...g,
       lots: [...g.lots].sort((a, b) => b.date.localeCompare(a.date)),
+      valueCentavos: g.lots.reduce((a, l) => a + l.remainingValueCentavos, 0),
       onHand:
         Math.round(g.lots.reduce((a, l) => a + l.remaining, 0) * 1000) / 1000,
     }))

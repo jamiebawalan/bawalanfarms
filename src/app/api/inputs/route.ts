@@ -36,13 +36,25 @@ const Draw = z.object({
  * not recorded: this app sells pineapples, and a fertiliser sale posted as
  * revenue would land in some plot's harvest P&L.
  */
+/*
+ * Several lines, because a sale is named by the thing sold and not by the
+ * trip to town it came off. Where 30 kg of urea spans two purchases it is two
+ * rows here and one act at the shed, and the rows go in together: a sale
+ * half-recorded would leave the shed reading a figure nobody can explain.
+ */
 const Liquidation = z.object({
   kind: z.literal("liquidation"),
   id: z.string().uuid(),
-  purchase_id: z.string().uuid(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  quantity: z.number().positive(),
   note: z.string().optional(),
+  lines: z
+    .array(z.object({
+      id: z.string().uuid(),
+      purchase_id: z.string().uuid(),
+      quantity: z.number().positive(),
+    }))
+    .min(1)
+    .max(40),
 });
 
 /**
@@ -122,18 +134,19 @@ export async function POST(request: Request) {
     date: string;
     quantity: number;
     dose_note?: string | undefined;
-  } =
+  }[] =
     parsed.data.kind === "liquidation"
-      ? {
-          id: parsed.data.id,
-          purchase_id: parsed.data.purchase_id,
-          cycle_id: null,
-          reason: "sold" as const,
-          date: parsed.data.date,
-          quantity: parsed.data.quantity,
-          dose_note: parsed.data.note,
-        }
-      : (({ kind, ...draw }) => ({ ...draw, reason: "applied" as const }))(parsed.data);
+      ? ((sale) =>
+          sale.lines.map((line) => ({
+            id: line.id,
+            purchase_id: line.purchase_id,
+            cycle_id: null,
+            reason: "sold" as const,
+            date: sale.date,
+            quantity: line.quantity,
+            dose_note: sale.note,
+          })))(parsed.data)
+      : [(({ kind, ...draw }) => ({ ...draw, reason: "applied" as const }))(parsed.data)];
 
   const { error } = await supabase.from("input_draws").insert(row);
   if (error && !isDuplicate(error.message)) {

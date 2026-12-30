@@ -31,16 +31,6 @@ const SHELVES: { key: InputCategory; label: string }[] = [
   { key: "protection", label: "Crop protection" },
   { key: "forcing", label: "Forcing" },
 ];
-type Lot = {
-  id: string;
-  label: string;
-  /** When it was bought. On the chip: six lots of urea look alike without it. */
-  date: string;
-  unit: string;
-  remaining: number;
-  unitCostCentavos: number;
-  kgPerUnit: number | null;
-};
 type CycleOption = {
   id: string;
   label: string;
@@ -57,11 +47,16 @@ type CycleOption = {
  * The money received is deliberately not recorded. It is written on the screen
  * so nobody has to guess whether the app is keeping it.
  */
-export function LiquidateForm({ lots }: { lots: Lot[] }) {
+export function LiquidateForm({
+  items, shed,
+}: {
+  items: ShelfItem[];
+  shed: StockLot[];
+}) {
   const router = useRouter();
   const today = todayISO();
 
-  const [lotId, setLotId] = useState<string | null>(lots[0]?.id ?? null);
+  const [inputType, setInputType] = useState<string | null>(null);
   const [quantity, setQuantity] = useState("");
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
@@ -69,18 +64,21 @@ export function LiquidateForm({ lots }: { lots: Lot[] }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const lot = lots.find((l) => l.id === lotId) ?? null;
+  const item = items.find((i) => i.inputType === inputType) ?? null;
   const amount = Number(quantity);
   const valid = Number.isFinite(amount) && amount > 0;
-  const tooMuch = lot !== null && valid && amount > lot.remaining;
-  const value = lot && valid && !tooMuch ? lineTotal(lot.unitCostCentavos, amount) : null;
+  const tooMuch = item !== null && valid && amount > item.onHand;
+  const walk =
+    item !== null && valid && !tooMuch
+      ? drawUnits(item.inputType, amount, shed, item.unit)
+      : null;
 
-  if (lots.length === 0) {
+  if (items.length === 0) {
     return <Note tone="info">No stock on hand, so there is nothing to sell.</Note>;
   }
 
   async function save() {
-    if (!lot || !valid || tooMuch) return;
+    if (!item || !valid || tooMuch || walk === null) return;
     setSaving(true);
     setError(null);
 
@@ -91,12 +89,15 @@ export function LiquidateForm({ lots }: { lots: Lot[] }) {
       body: {
         kind: "liquidation",
         id,
-        purchase_id: lot.id,
         date,
-        quantity: amount,
         note: note.trim() || undefined,
+        lines: walk.draws.map((d) => ({
+          id: newId(),
+          purchase_id: d.purchaseId,
+          quantity: d.quantity,
+        })),
       },
-      describe: `sold ${amount} ${lot.unit} ${lot.label} off the shed`,
+      describe: `sold ${amount} ${item.unit} ${item.label} off the shed`,
     });
 
     setSaving(false);
@@ -118,21 +119,30 @@ export function LiquidateForm({ lots }: { lots: Lot[] }) {
         </Note>
       ) : null}
 
-      <Field label="Which lot are you selling from?">
+      {/*
+        * What is being sold, not which trip to town it came off. Six lots of
+        * urea at one price made that question unanswerable at the shed, and
+        * it was never the farm's question anyway.
+        */}
+      <Field label="What are you selling?">
         <ChipGroup>
-          {lots.map((l) => (
-            <Chip key={l.id} selected={lotId === l.id} onClick={() => setLotId(l.id)}>
-              {l.label} · {formatDateShort(l.date)} ({l.remaining} {l.unit})
+          {items.map((i) => (
+            <Chip
+              key={i.inputType}
+              selected={inputType === i.inputType}
+              onClick={() => setInputType(i.inputType)}
+            >
+              {i.label} ({i.onHand} {i.unit})
             </Chip>
           ))}
         </ChipGroup>
       </Field>
 
       <Field
-        label={`How much went out? (${lot?.unit ?? "units"})`}
+        label={`How much went out? (${item?.unit ?? "units"})`}
         htmlFor="sell-qty"
-        hint={lot ? `${lot.remaining} ${lot.unit} left in this lot` : undefined}
-        error={tooMuch ? `That lot only has ${lot?.remaining} ${lot?.unit} left.` : undefined}
+        hint={item ? `${item.onHand} ${item.unit} in the shed` : undefined}
+        error={tooMuch ? `The shed has only ${item?.onHand} ${item?.unit} of that.` : undefined}
       >
         <AmountInput
           id="sell-qty"
@@ -142,12 +152,12 @@ export function LiquidateForm({ lots }: { lots: Lot[] }) {
         />
       </Field>
 
-      {value !== null ? (
+      {walk !== null ? (
         <div className="mb-4 rounded-xl border-2 border-line bg-paper-sunk px-4 py-3">
           <span className="text-sm font-bold uppercase tracking-wide text-ink-soft">
             Comes off stock on hand
           </span>
-          <div className="tabular text-3xl font-bold">{formatPeso(value)}</div>
+          <div className="tabular text-3xl font-bold">{formatPeso(walk.costCentavos)}</div>
           <span className="text-sm text-ink-soft">what we paid for it, not what it sold for</span>
         </div>
       ) : null}
@@ -175,7 +185,7 @@ export function LiquidateForm({ lots }: { lots: Lot[] }) {
 
       <Button
         className="w-full"
-        disabled={saving || !lot || !valid || tooMuch}
+        disabled={saving || !item || !valid || tooMuch}
         onClick={save}
       >
         {saving ? "Saving…" : "Take it off the shed"}
@@ -603,6 +613,81 @@ export function PurchaseForm({
  *
  * Two taps, because it is not an undo: the second one says what it is.
  */
+/**
+ * The purchases behind a figure, folded away.
+ *
+ * Jamie's rule, after the urea: a lot is bookkeeping, and the man at the shed
+ * should never be asked which sack. But the purchases are still where the
+ * money is, and taking one off is how a trip to town written down twice gets
+ * corrected — so they are kept, one tap away, and nothing is asked of anybody
+ * who does not go looking.
+ */
+export function Purchases({
+  label, lots,
+}: {
+  label: string;
+  lots: readonly {
+    id: string;
+    date: string;
+    quantity: number;
+    remaining: number;
+    unit: string;
+    sold: number;
+    supplier?: string | null;
+    totalCentavos: number;
+    untouched: boolean;
+    label: string;
+  }[];
+}) {
+  const [open, setOpen] = useState(false);
+
+  if (!open) {
+    return (
+      <Button variant="quiet" size="md" className="px-0" onClick={() => setOpen(true)}>
+        {lots.length === 1 ? "1 purchase" : `${lots.length} purchases`}
+      </Button>
+    );
+  }
+
+  return (
+    <div>
+      <Button variant="quiet" size="md" className="px-0" onClick={() => setOpen(false)}>
+        Hide the purchases
+      </Button>
+      <ul className="mt-1">
+        {lots.map((l) => (
+          <li key={l.id} className="py-0.5">
+            <div className="flex items-baseline justify-between gap-3 text-sm text-ink-soft">
+              <span>
+                {formatDate(l.date)}
+                {l.supplier ? ` · ${l.supplier}` : ""}
+                {l.sold > 0 ? ` · ${l.sold} ${l.unit} sold off` : ""}
+              </span>
+              <span className="tabular">
+                {l.remaining} of {l.quantity} {l.unit} ·{" "}
+                {formatPeso(l.totalCentavos)}
+              </span>
+            </div>
+            {/*
+              * Only where nothing has been drawn from it. A lot that has fed a
+              * plot is a lot the farm had, whatever the paperwork says.
+              */}
+            {l.untouched ? (
+              <VoidLot
+                id={l.id}
+                label={label}
+                date={l.date}
+                quantity={l.quantity}
+                unit={l.unit}
+              />
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function VoidLot({
   id, label, date, quantity, unit,
 }: {
