@@ -147,6 +147,8 @@ export function makeLedger(): Ledger {
     subPlots: [],
   leafMeasurements: [],
     leafPlants: [],
+    nutrients: [],
+    inputNutrients: [],
     labReports: [],
     labDeterminations: [],
     labResults: [],

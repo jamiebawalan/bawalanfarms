@@ -327,6 +327,30 @@ export type Activity = {
   active?: boolean;
 };
 
+/**
+ * A nutrient the farm can apply, and whether it is an oxide.
+ *
+ * `element` and `elementFactor` are set only where the sack is labelled in an
+ * oxide and the laboratory reports the plain element: P2O5 against P, K2O
+ * against K. Both are shown, never one converted in place of the other.
+ */
+export type Nutrient = {
+  code: string;
+  label: string;
+  symbol: string;
+  element: string | null;
+  elementFactor: number | null;
+  sortOrder: number;
+};
+
+/** Percent by weight of one nutrient in one product, and where it came from. */
+export type InputNutrient = {
+  inputType: string;
+  nutrient: string;
+  percent: number;
+  source: string;
+};
+
 /** Everything the reports read. Loaded once, reused across every cut. */
 export type Ledger = {
   plots: Plot[];
@@ -363,6 +387,8 @@ export type Ledger = {
   labReports: LabReport[];
   labDeterminations: LabDetermination[];
   labResults: LabResult[];
+  nutrients: Nutrient[];
+  inputNutrients: InputNutrient[];
   boundaries: { plotId: string; part: string; ring: [number, number][]; areaSqm: number }[];
   tasks: Task[];
   settings: FarmSettings;
@@ -373,6 +399,7 @@ export const EMPTY_LEDGER: Ledger = {
   purchases: [], inputTypes: [], draws: [], harvests: [], harvestLines: [], sales: [],
   saleLines: [], plantCounts: [], capitalAssets: [], buyers: [], products: [],
   activities: [], crops: [], subPlots: [], leafMeasurements: [], leafPlants: [],
+  nutrients: [], inputNutrients: [],
   labReports: [], labDeterminations: [], labResults: [],
   boundaries: [], tasks: [],
   settings: DEFAULT_SETTINGS,

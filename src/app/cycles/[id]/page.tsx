@@ -9,6 +9,7 @@ import { ProfitProjection } from "@/components/profit-projection";
 import { Suggestions } from "@/components/suggestions";
 import { PlotPhotos } from "@/components/plot-photos";
 import { LabResults } from "@/components/lab-results";
+import { Nutrition } from "@/components/nutrition";
 import { ProtocolPlan, type PlanSuggestion } from "@/components/protocol-plan";
 import { UseInputs, type ShelfItem } from "@/components/use-inputs";
 import { SubPlots } from "@/components/sub-plots";
@@ -17,6 +18,7 @@ import { blockedFraction, subPlotLedger } from "@/lib/domain/subplots";
 import { createAdminClient } from "@/lib/supabase/server";
 import { evenness, readingsFor } from "@/lib/domain/leaf";
 import { labReportsFor } from "@/lib/domain/lab";
+import { nutritionFor } from "@/lib/domain/nutrition";
 import { loadLedger } from "@/lib/db/ledger";
 import { loadProtocol, loadStock } from "@/lib/db/protocol";
 import {
@@ -95,6 +97,14 @@ export default async function CyclePage({
   // Lab results belong to the plot, not to this cycle: a soil test taken
   // before the last crop went in is still what is in this ground.
   const labReports = labReportsFor(ledger, cycle.plotId);
+  /*
+   * What the plot has been fed, read off the draws it already has.
+   *
+   * Beside the lab results rather than beside the stock card: the number is
+   * wanted when a soil report is open and the next round is being decided,
+   * not when somebody is counting sacks.
+   */
+  const nutrition = nutritionFor(ledger, id, cycle.plotId, today);
   const plotTasks = ledger.tasks.filter(
     (t) => t.cycleId === id || (t.plotId !== null && t.plotId === cycle.plotId),
   );
@@ -518,6 +528,8 @@ export default async function CyclePage({
       />
 
       <LabResults reports={labReports} />
+
+      <Nutrition nutrition={nutrition} />
 
       <PlotTasks
         plotId={cycle.plotId}
