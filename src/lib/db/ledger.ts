@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { readAll } from "./pages";
 import { DEFAULT_SETTINGS, type FarmSettings, type Ledger } from "@/lib/domain/types";
 
 /**
@@ -11,6 +12,13 @@ import { DEFAULT_SETTINGS, type FarmSettings, type Ledger } from "@/lib/domain/t
  *
  * If the farm ever grows enough for this to hurt, the fix is a date-windowed
  * version of this one function, not a rewrite of the reports.
+ *
+ * What "the whole ledger" needs, though, is paging. Supabase answers at most
+ * 1,000 rows and says nothing about the rest, so every table that grows with
+ * the farm's work is read page by page, in a fixed order, by readAll. Without
+ * it the farm would one day report spending less than it had, with nothing on
+ * any screen to say so. The small fixed lists — plots, activities, products —
+ * are read in one go, because they are vocabulary and cannot run away.
  */
 export async function loadLedger(): Promise<Ledger> {
   const supabase = await createClient();
@@ -24,12 +32,14 @@ export async function loadLedger(): Promise<Ledger> {
     settings,
   ] = await Promise.all([
     supabase.from("plots").select("*").order("sort_order"),
-    supabase.from("plot_areas").select("*"),
-    supabase.from("crop_cycles").select("*"),
+    readAll((from, to) => supabase.from("plot_areas").select("*").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("crop_cycles").select("*").order("id").range(from, to)),
     // A deleted cost is marked void rather than removed (0022), and to every
     // report in this app it is simply not there.
-    supabase.from("expenses").select("*").is("voided_at", null),
-    supabase.from("expense_allocations").select("*"),
+    readAll((from, to) =>
+      supabase.from("expenses").select("*").is("voided_at", null).order("id").range(from, to)),
+    readAll((from, to) =>
+      supabase.from("expense_allocations").select("*").order("id").range(from, to)),
     /*
      * Voided lots are dropped below, in JavaScript, rather than by asking the
      * database for `voided_at is null`.
@@ -40,31 +50,39 @@ export async function loadLedger(): Promise<Ledger> {
      * column off the row instead means the worst an unmigrated database can
      * do is show the lots it already shows.
      */
-    supabase.from("input_purchases").select("*"),
-    supabase.from("input_draws").select("*"),
+    readAll((from, to) => supabase.from("input_purchases").select("*").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("input_draws").select("*").order("id").range(from, to)),
     supabase.from("input_types").select("*").order("label"),
-    supabase.from("harvests").select("*"),
-    supabase.from("harvest_lines").select("*"),
-    supabase.from("sales").select("*"),
-    supabase.from("sale_lines").select("*"),
-    supabase.from("plant_count_observations").select("*"),
-    supabase.from("capital_assets").select("*"),
+    readAll((from, to) => supabase.from("harvests").select("*").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("harvest_lines").select("*").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("sales").select("*").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("sale_lines").select("*").order("id").range(from, to)),
+    readAll((from, to) =>
+      supabase.from("plant_count_observations").select("*").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("capital_assets").select("*").order("id").range(from, to)),
     supabase.from("buyers").select("*").order("name"),
     supabase.from("products").select("*").order("sort_order"),
     supabase.from("activities").select("*").order("sort_order"),
     supabase.from("crops").select("*").order("label"),
-    supabase.from("sub_plots").select("*").order("planted_on"),
+    readAll((from, to) =>
+      supabase.from("sub_plots").select("*").order("planted_on").order("id").range(from, to)),
     // Readings taken by the old method are set aside, not deleted (0025). A
     // wrong number on a screen is worse than no number.
-    supabase.from("leaf_measurements").select("*").is("superseded_at", null),
-    supabase.from("leaf_plant_readings").select("*"),
-    supabase.from("lab_reports").select("*"),
+    readAll((from, to) =>
+      supabase.from("leaf_measurements").select("*").is("superseded_at", null)
+        .order("id").range(from, to)),
+    readAll((from, to) =>
+      supabase.from("leaf_plant_readings").select("*")
+        .order("measurement_id").order("plant_no").range(from, to)),
+    readAll((from, to) => supabase.from("lab_reports").select("*").order("id").range(from, to)),
     supabase.from("lab_determinations").select("*").order("sort_order"),
-    supabase.from("lab_results").select("*"),
+    readAll((from, to) =>
+      supabase.from("lab_results").select("*")
+        .order("report_id").order("plot_id").order("determination").range(from, to)),
     supabase.from("nutrients").select("*").order("sort_order"),
     supabase.from("input_nutrients").select("*"),
-    supabase.from("plot_boundaries").select("*"),
-    supabase.from("tasks").select("*"),
+    readAll((from, to) => supabase.from("plot_boundaries").select("*").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("tasks").select("*").order("id").range(from, to)),
     supabase.from("farm_settings").select("*"),
   ]);
 
