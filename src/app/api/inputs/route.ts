@@ -45,9 +45,24 @@ const Liquidation = z.object({
   note: z.string().optional(),
 });
 
+/**
+ * A lot that was never bought: the same purchase written down twice.
+ *
+ * Voided rather than deleted, as a wrongly logged cost is (0022). Deleting is
+ * owner-only by policy, and a row vanishing between two readings of the
+ * ledger is worse than a row that says what happened to it. A lot that stock
+ * was drawn from cannot be voided at all — the database refuses it — because
+ * the draws are real work and the plots they cost are still standing.
+ */
+const Void = z.object({
+  kind: z.literal("void"),
+  id: z.string().uuid(),
+  reason: z.string().min(3).max(200),
+});
+
 export async function POST(request: Request) {
   const parsed = z
-    .discriminatedUnion("kind", [Purchase, Draw, Liquidation])
+    .discriminatedUnion("kind", [Purchase, Draw, Liquidation, Void])
     .safeParse(await request.json().catch(() => null));
 
   if (!parsed.success) {
@@ -58,6 +73,32 @@ export async function POST(request: Request) {
   }
 
   const supabase = await createClient();
+
+  if (parsed.data.kind === "void") {
+    const { data: auth } = await supabase.auth.getUser();
+    const { data, error } = await supabase
+      .from("input_purchases")
+      .update({
+        voided_at: new Date().toISOString(),
+        voided_by: auth.user?.email ?? null,
+        void_reason: parsed.data.reason,
+      })
+      .eq("id", parsed.data.id)
+      .is("voided_at", null)
+      .select("id");
+    if (error !== null) {
+      return NextResponse.json(
+        {
+          error: /cannot be voided/.test(error.message)
+            ? "Stock has already been used out of this lot, so it cannot be taken off."
+            : error.message,
+        },
+        { status: 400 },
+      );
+    }
+    // Nothing updated means it was already void — a replayed queued write.
+    return NextResponse.json({ id: parsed.data.id, voided: (data ?? []).length });
+  }
 
   if (parsed.data.kind === "purchase") {
     const { kind, unit_cost_centavos, quantity, ...rest } = parsed.data;

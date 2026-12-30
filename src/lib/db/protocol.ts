@@ -255,7 +255,11 @@ export async function loadStock(): Promise<{
     // BOUGHT; stock already in the shed under a retired type must still be
     // usable, or the last sacks of it could never be drawn down (0038).
     supabase.from("input_types").select("*"),
-    supabase.from("input_purchases").select("id, input_type, date, quantity, unit_cost_centavos"),
+    supabase
+      .from("input_purchases")
+      .select("id, input_type, date, quantity, unit_cost_centavos")
+      // Voided lots are repeats of another lot (0042): never drawable.
+      .is("voided_at", null),
     supabase.from("input_draws").select("purchase_id, quantity"),
   ]);
   if (types.error !== null || purchases.error !== null) {

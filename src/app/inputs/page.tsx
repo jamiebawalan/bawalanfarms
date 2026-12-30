@@ -1,5 +1,5 @@
 import { Card, Empty, Note, Page, Stat, StatGrid } from "@/components/ui";
-import { LiquidateForm } from "@/components/inputs-client";
+import { LiquidateForm, VoidLot } from "@/components/inputs-client";
 import { loadStockScreen } from "@/lib/db/stock-screen";
 import { formatDate } from "@/lib/domain/dates";
 import { formatPeso } from "@/lib/domain/money";
@@ -55,19 +55,32 @@ export default async function InputsPage() {
                 </div>
                 <ul className="mt-1">
                   {g.lots.map((l) => (
-                    <li
-                      key={l.id}
-                      className="flex items-baseline justify-between gap-3 py-0.5 text-sm text-ink-soft"
-                    >
-                      <span>
-                        {formatDate(l.date)}
-                        {l.supplier ? ` · ${l.supplier}` : ""}
-                        {l.sold > 0 ? ` · ${l.sold} ${l.unit} sold off` : ""}
-                      </span>
-                      <span className="tabular">
-                        {l.remaining} of {l.quantity} {l.unit} ·{" "}
-                        {formatPeso(l.totalCentavos)}
-                      </span>
+                    <li key={l.id} className="py-0.5">
+                      <div className="flex items-baseline justify-between gap-3 text-sm text-ink-soft">
+                        <span>
+                          {formatDate(l.date)}
+                          {l.supplier ? ` · ${l.supplier}` : ""}
+                          {l.sold > 0 ? ` · ${l.sold} ${l.unit} sold off` : ""}
+                        </span>
+                        <span className="tabular">
+                          {l.remaining} of {l.quantity} {l.unit} ·{" "}
+                          {formatPeso(l.totalCentavos)}
+                        </span>
+                      </div>
+                      {/*
+                        * Only where nothing has been drawn from it. A lot that
+                        * has fed a plot is a lot the farm had, whatever the
+                        * paperwork says.
+                        */}
+                      {l.untouched ? (
+                        <VoidLot
+                          id={l.id}
+                          label={l.label}
+                          date={l.date}
+                          quantity={l.quantity}
+                          unit={l.unit}
+                        />
+                      ) : null}
                     </li>
                   ))}
                 </ul>

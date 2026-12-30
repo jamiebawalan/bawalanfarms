@@ -40,6 +40,9 @@ export async function loadStockScreen() {
         ...p,
         label: nameOf.get(p.inputType) ?? p.inputTypeLabel,
         sold: Math.round(sold * 1000) / 1000,
+        // Nothing has ever come out of it, so it can still be taken off the
+        // shed if it was entered twice (0042).
+        untouched: draws.length === 0,
         remaining,
         remainingValueCentavos: Math.round(p.unitCostCentavos * remaining),
       };
