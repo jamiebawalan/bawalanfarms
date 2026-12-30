@@ -77,7 +77,7 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- Which of a group of repeats survives
 -- ---------------------------------------------------------------------------
--- 0042 ran before this data existed, so the choosing is repeated here, as
+-- 0043 ran before this data existed, so the choosing is repeated here, as
 -- kilos.test.sql does. The lot that fed a plot must be the one left standing:
 -- its draws point at it and they are real work.
 

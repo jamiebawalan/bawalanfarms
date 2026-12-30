@@ -258,7 +258,7 @@ export async function loadStock(): Promise<{
     supabase
       .from("input_purchases")
       .select("id, input_type, date, quantity, unit_cost_centavos")
-      // Voided lots are repeats of another lot (0042): never drawable.
+      // Voided lots are repeats of another lot (0043): never drawable.
       .is("voided_at", null),
     supabase.from("input_draws").select("purchase_id, quantity"),
   ]);

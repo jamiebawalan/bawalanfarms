@@ -1,4 +1,4 @@
--- 0042_void_repeat_purchases.sql — a lot entered twice is not stock.
+-- 0043_void_repeat_purchases.sql — a lot entered twice is not stock.
 --
 -- The shed held six lots of urea: three dated 5 November, one 5 December and
 -- two 29 December, every one 250 kg at ₱11,000. Jamie says 5 November was one
