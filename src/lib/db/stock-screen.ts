@@ -67,16 +67,83 @@ export async function loadStockScreen() {
         ? t.category
         : "care") as "care" | "protection" | "forcing",
     })),
-    lotOptions: open.map((l) => ({
-      id: l.id,
-      label: l.label,
-      unit: l.unit,
+    /*
+     * Oldest lot first, which is the order the shed is meant to be emptied in
+     * and the order every other screen already draws in. The Lots list above
+     * reads newest first because that is the order things were bought; a
+     * picker inherited that and quietly offered the newest sack first, so
+     * months of use piled onto the lot bought that morning while older lots
+     * sat untouched.
+     */
+    lotOptions: [...open]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((l) => ({
+        id: l.id,
+        label: l.label,
+        // On the chip, because six identical "Urea (46-0-0)" chips cannot be
+        // told apart by anybody standing at the shed door.
+        date: l.date,
+        unit: l.unit,
+        remaining: l.remaining,
+        unitCostCentavos: l.unitCostCentavos,
+        kgPerUnit: kgPerUnitOf(ledger, l.inputType),
+      })),
+    openCycles: openCyclesOf(ledger, today),
+    /*
+     * The shed as the man using it sees it: one line per thing, totalled
+     * across its lots. Which sack it comes off is the app's arithmetic, not
+     * his — and when it was his, six identical chips of urea meant months of
+     * use landed on whichever lot was bought most recently.
+     */
+    shelfItems: shelfItemsOf(ledger, open),
+    /* The same lots in the shape the FIFO walk wants. */
+    shed: open.map((l) => ({
+      purchaseId: l.id,
+      inputType: l.inputType,
+      date: l.date,
       remaining: l.remaining,
       unitCostCentavos: l.unitCostCentavos,
-      kgPerUnit: kgPerUnitOf(ledger, l.inputType),
     })),
-    openCycles: openCyclesOf(ledger, today),
+    /*
+     * Enough of each lot for the buy screen to notice it is being told the
+     * same thing twice. Nothing in the database stops a purchase being
+     * entered again — the only unique keys are the id the phone made and the
+     * import key — and nothing in the app can delete the extra row
+     * afterwards, so the one place to catch it is before it is written.
+     */
+    recentLots: lots.map((l) => ({
+      inputType: l.inputType,
+      date: l.date,
+      quantity: l.quantity,
+      unitCostCentavos: l.unitCostCentavos,
+    })),
   };
+}
+
+function shelfItemsOf(
+  ledger: Ledger,
+  open: readonly { inputType: string; remaining: number }[],
+) {
+  const onHand = new Map<string, number>();
+  for (const lot of open) {
+    onHand.set(lot.inputType, (onHand.get(lot.inputType) ?? 0) + lot.remaining);
+  }
+  // The whole catalogue, not the active slice: stock bought under a type
+  // since retired must still be usable, or the last of it could never leave.
+  const byCode = new Map(ledger.inputTypes.map((t) => [t.code, t]));
+  return [...onHand.entries()]
+    .flatMap(([code, remaining]) => {
+      const type = byCode.get(code);
+      if (type === undefined) return [];
+      return [{
+        inputType: code,
+        label: type.label,
+        unit: type.unit,
+        category: type.category,
+        onHand: Math.round(remaining * 1000) / 1000,
+      }];
+    })
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 function kgPerUnitOf(ledger: Ledger, code: string): number | null {

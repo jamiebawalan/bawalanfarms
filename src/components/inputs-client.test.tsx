@@ -3,12 +3,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {} }),
 }));
 import { renderToStaticMarkup } from "react-dom/server";
+import { drawUnits } from "@/lib/domain/draws";
 import { DrawForm, LiquidateForm, PurchaseForm } from "./inputs-client";
 
 const LOTS = [
   {
     id: "buy1",
     label: "Muriate of potash",
+    date: "2026-11-05",
     unit: "kg",
     remaining: 1400,
     unitCostCentavos: 2200,
@@ -16,18 +18,80 @@ const LOTS = [
   },
 ];
 
+/** The shed as the draw form sees it: what there is, not which sack. */
+const ITEMS = [
+  {
+    inputType: "fert_0_0_60",
+    label: "Muriate of potash",
+    unit: "kg",
+    category: "care" as const,
+    onHand: 1400,
+  },
+];
+
+/* Two lots of the same thing, the older one half empty and dearer. */
+const SHED = [
+  {
+    purchaseId: "old",
+    inputType: "fert_0_0_60",
+    date: "2026-11-05",
+    remaining: 40,
+    unitCostCentavos: 2200,
+  },
+  {
+    purchaseId: "new",
+    inputType: "fert_0_0_60",
+    date: "2026-12-29",
+    remaining: 1360,
+    unitCostCentavos: 2000,
+  },
+];
+
 describe("using stock from the shed", () => {
   it("asks which plot it went onto, because that is the cost", () => {
     const html = renderToStaticMarkup(
-      <DrawForm lots={LOTS} cycles={[{ id: "c1", label: "Plot 1 · pineapple", counts: [] }]} />,
+      <DrawForm
+        items={ITEMS}
+        shed={SHED}
+        cycles={[{ id: "c1", label: "Plot 1 · pineapple", counts: [] }]}
+      />,
     );
     expect(html).toContain("For which cycle?");
     expect(html).toContain("Plot 1 · pineapple");
   });
 
   it("refuses to pretend when no cycle is running", () => {
-    const html = renderToStaticMarkup(<DrawForm lots={LOTS} cycles={[]} />);
+    const html = renderToStaticMarkup(<DrawForm items={ITEMS} shed={SHED} cycles={[]} />);
     expect(html).toContain("No cycle is running");
+  });
+
+  /*
+   * The whole point of the change. Six lots of urea at one price are six
+   * chances to charge the wrong sack, and the form used to offer the newest
+   * one first.
+   */
+  it("does not ask which lot", () => {
+    const html = renderToStaticMarkup(<DrawForm items={ITEMS} shed={SHED} cycles={[]} />);
+    expect(html).not.toContain("From which lot?");
+    expect(html).toContain("Muriate of potash (1400 kg)");
+  });
+});
+
+describe("taking stock off the shed", () => {
+  it("walks the lots oldest first, each at what it cost", () => {
+    const { draws, costCentavos, shortfall } = drawUnits("fert_0_0_60", 50, SHED, "kg");
+    expect(draws.map((d) => [d.purchaseId, d.quantity])).toEqual([
+      ["old", 40],
+      ["new", 10],
+    ]);
+    // 40 kg at ₱22 then 10 kg at ₱20, not 50 kg at either price.
+    expect(costCentavos).toBe(40 * 2200 + 10 * 2000);
+    expect(shortfall).toBe(0);
+  });
+
+  it("says so rather than quietly drawing less", () => {
+    const { shortfall } = drawUnits("fert_0_0_60", 1500, SHED, "kg");
+    expect(shortfall).toBe(100);
   });
 });
 

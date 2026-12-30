@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
  * inside it.
  */
 export default async function BuyInputsPage() {
-  const { inputTypes, stockValueCentavos, open } = await loadStockScreen();
+  const { inputTypes, stockValueCentavos, open, recentLots } =
+    await loadStockScreen();
 
   return (
     <Page title="Buy inputs" subtitle="Buying is not a cost. Using is.">
@@ -29,7 +30,7 @@ export default async function BuyInputsPage() {
         />
       </StatGrid>
 
-      <PurchaseForm inputTypes={inputTypes} />
+      <PurchaseForm inputTypes={inputTypes} existing={recentLots} />
 
       <Note tone="info">
         Money spent here has left the float, but no plot has been charged for

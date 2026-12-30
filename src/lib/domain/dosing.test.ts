@@ -100,3 +100,30 @@ describe("drawCostCentavos", () => {
     expect(drawCostCentavos(333, 0.5)).toBe(167);
   });
 });
+
+describe("the working note", () => {
+  const counts = [{ date: "2026-12-01", count: 15_900 }];
+
+  it("speaks in kilos where the shed counts in kilos", () => {
+    // Fertiliser left sacks behind in 0036; the note went on saying "636
+    // sacks (one 1kg sack covers 25 plants)" over a figure that was kilos.
+    const s = suggestDrawQuantity({
+      observations: counts,
+      onDate: "2026-12-29",
+      kgPerUnit: 1,
+      unit: "kg",
+    });
+    expect(s?.workingNote).toBe("15,900 plants at 40g = 636 kg");
+  });
+
+  it("still counts sacks where the shed counts sacks", () => {
+    const s = suggestDrawQuantity({
+      observations: counts,
+      onDate: "2026-12-29",
+      kgPerUnit: 50,
+      unit: "sack",
+    });
+    expect(s?.workingNote).toContain("12.72 sacks");
+    expect(s?.workingNote).toContain("one 50kg sack covers 1,250 plants");
+  });
+});

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  drawUnits, proposeDraws, toUnits, type Consumed, type InputType, type StockLot,
+  drawUnits, proposeDraws, samePurchaseExists, toUnits,
+  type Consumed, type InputType, type StockLot,
 } from "./draws";
 import { formatAmount } from "./protocol";
 
@@ -202,5 +203,30 @@ describe("stock named directly, as the per-plot screen names it", () => {
     expect(got.draws).toEqual([]);
     expect(got.shortfall).toBe(5);
     expect(got.costCentavos).toBe(0);
+  });
+});
+
+describe("a purchase recorded twice", () => {
+  const LOT = {
+    inputType: "urea",
+    date: "2026-11-05",
+    quantity: 250,
+    unitCostCentavos: 4400,
+  };
+
+  it("is recognised by the whole of it", () => {
+    expect(samePurchaseExists([LOT], { ...LOT })).toBe(true);
+  });
+
+  it("is not a second sack bought the same day at another price", () => {
+    expect(samePurchaseExists([LOT], { ...LOT, unitCostCentavos: 4500 })).toBe(false);
+  });
+
+  it("is not the same amount of something else", () => {
+    expect(samePurchaseExists([LOT], { ...LOT, inputType: "dap" })).toBe(false);
+  });
+
+  it("is not the same purchase made again next month", () => {
+    expect(samePurchaseExists([LOT], { ...LOT, date: "2026-12-05" })).toBe(false);
   });
 });
