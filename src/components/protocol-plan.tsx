@@ -720,22 +720,36 @@ function TankPlanDetails({ tank }: { tank: TankPlanView }) {
 }
 
 /** The proposed quantities, as strings he can correct. */
+/**
+ * Which box on the card an amount belongs to.
+ *
+ * The lot alone is not enough. Two lines of one round can walk the same lot —
+ * a round that feeds the same material twice, or two materials kept as one
+ * stock item — and keying on the lot collapsed them into a single box, so
+ * editing one edited both and both submitted the same figure.
+ */
+export function amountKey(materialName: string, purchaseId: string): string {
+  return `${materialName}|${purchaseId}`;
+}
+
 function seedAmounts(lines: DrawLineView[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of lines) {
-    for (const d of line.draws) out[d.purchaseId] = String(d.quantity);
+    for (const d of line.draws) {
+      out[amountKey(line.materialName, d.purchaseId)] = String(d.quantity);
+    }
   }
   return out;
 }
 
 /** What he confirmed, dropping anything he zeroed out. */
-function collectDraws(
+export function collectDraws(
   lines: DrawLineView[],
   amounts: Record<string, string>,
 ): { id: string; purchase_id: string; quantity: number }[] {
   return lines.flatMap((line) =>
     line.draws.flatMap((d) => {
-      const n = Number(amounts[d.purchaseId] ?? d.quantity);
+      const n = Number(amounts[amountKey(line.materialName, d.purchaseId)] ?? d.quantity);
       /*
        * An id per line, made here rather than by the database, so a retry
        * from the offline queue collides and no-ops instead of taking the
@@ -793,14 +807,17 @@ export function DrawConfirm({
               <p className="text-sm text-ink-soft">Not tracked in stock.</p>
             ) : (
               line.draws.map((d) => (
-                <div key={d.purchaseId} className="mt-1 flex items-center gap-2">
+                <div key={amountKey(line.materialName, d.purchaseId)} className="mt-1 flex items-center gap-2">
                   <Input
                     aria-label={`${line.materialName} from the lot of ${formatDateShort(d.lotDate)}`}
                     inputMode="decimal"
                     className="max-w-28 tabular"
-                    value={amounts[d.purchaseId] ?? String(d.quantity)}
+                    value={amounts[amountKey(line.materialName, d.purchaseId)] ?? String(d.quantity)}
                     onChange={(e) =>
-                      setAmounts({ ...amounts, [d.purchaseId]: e.target.value })
+                      setAmounts({
+                        ...amounts,
+                        [amountKey(line.materialName, d.purchaseId)]: e.target.value,
+                      })
                     }
                     disabled={!takeStock}
                   />
