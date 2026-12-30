@@ -371,6 +371,26 @@ export default async function CyclePage({
         }
       : null;
 
+  /*
+   * What the folded protocol section says on its lid. The number that matters
+   * is how many rounds are due or late, because that is the only reason to
+   * open it; planned work is already on the task list.
+   */
+  const protocolDue = protocolUnits.reduce((a, u) => a + u.suggestions.length, 0);
+  const protocolLate = protocolUnits.reduce(
+    (a, u) => a + u.suggestions.filter((s) => s.tone === "late").length, 0,
+  );
+  const protocolSummary = !protocol.loaded
+    ? "protocol not loaded"
+    : protocolUnits.some((u) => u.mapMonth === null)
+      ? "growth stage not set"
+      : protocolDue === 0
+        ? "nothing due"
+        : protocolLate > 0
+          ? `${protocolDue} due, ${protocolLate} late`
+          : `${protocolDue} due`;
+  const protocolTone = protocolLate > 0 ? ("warn" as const) : undefined;
+
   const setupSummary = [
     blocks.length === 0 ? "not blocked out" : `${blocks.length} blocks`,
     derivedCount !== null
@@ -461,20 +481,6 @@ export default async function CyclePage({
         recent={recentDraws}
       />
 
-      {protocolUnits.map((unit) => (
-        <ProtocolPlan
-          key={unit.subPlotId ?? "cycle"}
-          cycleId={id}
-          subPlotId={unit.subPlotId}
-          blockName={unit.name}
-          mapMonth={unit.mapMonth}
-          suggestions={unit.suggestions}
-          answered={unit.answered}
-          closed={pnl.isClosed}
-          loaded={protocol.loaded}
-        />
-      ))}
-
       <LeafTracker
         cycleId={id}
         readings={readings.map((r) => ({
@@ -500,10 +506,6 @@ export default async function CyclePage({
       <LabResults reports={labReports} />
 
       <Nutrition nutrition={nutrition} />
-
-      {pnl.isClosed ? null : (
-        <Suggestions cycleId={id} plotId={cycle.plotId} />
-      )}
 
       <PlotTasks
         plotId={cycle.plotId}
@@ -725,6 +727,36 @@ export default async function CyclePage({
         derivedCount={derivedCount}
         bare
       />
+      </Section>
+
+      {/* What the protocol suggests, and what Claude suggests. Advice, not
+          record: it was several screens of scrolling above the figures he
+          opens the page for, and nobody was reading it there. Folded, last,
+          with the count on the lid so a round that is actually due still
+          shows without opening it. */}
+      <Section
+        title="Protocol and suggestions"
+        summary={protocolSummary}
+        tone={protocolTone}
+      >
+        {protocolUnits.map((unit) => (
+          <ProtocolPlan
+            key={unit.subPlotId ?? "cycle"}
+            cycleId={id}
+            subPlotId={unit.subPlotId}
+            blockName={unit.name}
+            mapMonth={unit.mapMonth}
+            suggestions={unit.suggestions}
+            answered={unit.answered}
+            closed={pnl.isClosed}
+            loaded={protocol.loaded}
+            bare
+          />
+        ))}
+
+        {pnl.isClosed ? null : (
+          <Suggestions cycleId={id} plotId={cycle.plotId} bare />
+        )}
       </Section>
     </Page>
   );

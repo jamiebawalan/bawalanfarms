@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { UNSETTLED_CODES } from "@/lib/db/cost-review";
 import { createClient } from "@/lib/supabase/server";
+import { EXPENSE_CATEGORIES } from "@/lib/domain/types";
 
 /**
  * Assigning an activity to everything filed under one word.
@@ -22,6 +23,21 @@ const Assign = z.object({
   to_activity: z.string().min(1).max(60),
 
   /*
+   * The kind of money, when it was wrong too.
+   *
+   * The activity says what work was done and the category says what kind of
+   * money paid for it, so the same job done by a hired tractor and by a crew
+   * is one activity with the category switched. A disk plow filed as labour
+   * could be moved onto "Disc harrow" here and still be counted as wages,
+   * which is why this screen used to promise something it should not have.
+   *
+   * Left out, nothing about the category changes.
+   */
+  to_category: z
+    .enum(EXPENSE_CATEGORIES as unknown as [string, ...string[]])
+    .optional(),
+
+  /*
    * Treat the purchase as equipment the farm keeps, rather than a cost of
    * whichever cycle happened to buy it.
    *
@@ -40,7 +56,17 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Nothing to assign." }, { status: 400 });
   }
-  const { kind, key, to_activity, as_capital } = parsed.data;
+  const { kind, key, to_activity, as_capital, to_category } = parsed.data;
+
+  /*
+   * A labour mode is daily, pakyaw or kasama, and the schema refuses one on
+   * anything but a Labor cost. So a cost leaving Labor leaves its mode behind,
+   * or the update is refused by a constraint rather than by this screen.
+   */
+  const categoryFields =
+    to_category === undefined
+      ? {}
+      : { category: to_category, ...(to_category === "Labor" ? {} : { labour_mode: null }) };
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -160,6 +186,7 @@ export async function POST(request: Request) {
         .from("expenses")
         .update({
           activity: to_activity,
+          ...categoryFields,
           attribution: "capital",
           capital_asset_id: asset.id,
           legacy_activity: kind === "code" ? key : "other",
@@ -197,6 +224,7 @@ export async function POST(request: Request) {
     .from("expenses")
     .update({
       activity: to_activity,
+      ...categoryFields,
       legacy_activity: kind === "code" ? key : "other",
       // The words are kept on the row they were typed on, not just in a log.
       legacy_note: kind === "note" ? key : null,
