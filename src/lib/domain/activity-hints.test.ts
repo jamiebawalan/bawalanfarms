@@ -24,10 +24,25 @@ const ACTIVITIES: ActivityOption[] = [
   A("moldboard", "Moldboard plough (turn over)", "Land prep"),
   A("araro", "Araro (carabao plough, shallow)", "Land prep"),
   A("tractor_hire", "Tractor (other work)", "Machines"),
+  A("tools_equipment", "Tools and equipment", "Machines"),
   A("other", "Other (say what, in the note)", "Other"),
 ];
 
 const codes = (text: string) => hintsFor(text, ACTIVITIES).map((h) => h.code);
+
+describe("the words for an implement", () => {
+  /*
+   * Nobody writes "tools and equipment" in a cash book. They write what they
+   * bought, which is why ~PHP 16,000 of implements went to Other and then
+   * could not be found again on the screen built to clear it.
+   */
+  it("finds tools and equipment from the thing itself", () => {
+    expect(codes("Chainsaw")).toContain("tools_equipment");
+    expect(codes("Knapsack sprayer")).toContain("tools_equipment");
+    expect(codes("weighing scale")).toContain("tools_equipment");
+    expect(codes("2 garden hoe")).toContain("tools_equipment");
+  });
+});
 
 describe("the words for ploughing", () => {
   /*

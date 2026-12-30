@@ -863,6 +863,27 @@ export function ExpenseForm({
               Equipment is kept out of plot and cycle profit, and written down over
               its life in the capital register.
             </Note>
+            {/*
+              * Said before the save, not after it. Moving a chainsaw into the
+              * register takes its cost off whichever plot was carrying it,
+              * which changes that plot's cost per plant — right for a tool
+              * used across cycles, and a surprise if nobody said so.
+              */}
+            {correcting && existing?.attribution !== "capital" ? (
+              <Note tone="warn">
+                This takes the cost off{" "}
+                {existing && existing.allocations.length > 0
+                  ? plots
+                      .filter((p) =>
+                        existing.allocations.some((a) => a.plotId === p.id),
+                      )
+                      .map((p) => p.label)
+                      .join(", ")
+                  : "the whole farm"}{" "}
+                and into the equipment register, because a tool the farm keeps
+                is not a cost of the cycle that bought it.
+              </Note>
+            ) : null}
             <Field label="What was bought?" htmlFor="asset-name">
               <Input
                 id="asset-name"

@@ -125,8 +125,21 @@ export function humanise(message: string): string {
   if (/no such cost/.test(message)) {
     return "That entry is not there any more.";
   }
+  /*
+   * Kept for a client running against a database still on 0026, where moving
+   * a cost in or out of the register was refused outright. 0052 allows it.
+   */
   if (/equipment purchase cannot be changed/.test(message)) {
     return "An equipment purchase cannot be turned into an ordinary cost. Delete this entry and log it again.";
+  }
+  if (/equipment needs a name/.test(message)) {
+    return "Name the equipment, so it can go in the capital register.";
+  }
+  if (/other purchases are filed against that equipment/.test(message)) {
+    return "Other purchases are filed against that equipment, so it cannot leave the register here.";
+  }
+  if (/only an owner can take a purchase out of the equipment register/.test(message)) {
+    return "Only an owner can take a purchase out of the equipment register. Ask one of them.";
   }
   if (/say why this entry is being deleted/.test(message)) {
     return "Say why you are deleting it.";
