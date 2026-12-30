@@ -36,7 +36,8 @@ const SHELVES: { key: ShelfItem["category"]; label: string }[] = [
  * page would be noise on the screen he reads most.
  */
 export type RecentDraw = {
-  id: string;
+  /** Every row the use is made of: one act, however many purchases it spans. */
+  ids: string[];
   date: string;
   label: string;
   quantity: number;
@@ -272,7 +273,7 @@ function RecentDraws({ rows }: { rows: RecentDraw[] }) {
       </h3>
       <ul className="divide-y-2 divide-line">
         {rows.map((row) => (
-          <li key={row.id} className="py-2">
+          <li key={row.ids[0]} className="py-2">
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-semibold">{row.label}</span>
               <span className="tabular text-sm">
@@ -304,7 +305,7 @@ function TakeBack({ row }: { row: RecentDraw }) {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        id: row.id,
+        ids: row.ids,
         reason: "Written down twice. It never came out of the shed.",
       }),
     });

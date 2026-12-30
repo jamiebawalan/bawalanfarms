@@ -135,7 +135,8 @@ describe("what can be bought", () => {
 });
 
 describe("selling surplus off the shed", () => {
-  const sell = (lots = LOTS) => renderToStaticMarkup(<LiquidateForm lots={lots} />);
+  const sell = (items = ITEMS) =>
+    renderToStaticMarkup(<LiquidateForm items={items} shed={SHED} />);
 
   it("never asks which cycle or plot it came off", () => {
     // Naming one would charge a plot for stock it never received. That is the
@@ -161,9 +162,13 @@ describe("selling surplus off the shed", () => {
     expect(sell()).toContain("rather than spending it from the float");
   });
 
-  it("offers each lot with how much is left in it", () => {
-    expect(sell()).toContain("Muriate of potash");
-    expect(sell()).toContain("1400 kg");
+  it("offers the thing, with how much of it there is", () => {
+    // Not the purchases. Six lots of urea at one price made "which lot?"
+    // unanswerable at the shed, and it was never the farm's question.
+    const html = sell();
+    expect(html).toContain("What are you selling?");
+    expect(html).toContain("Muriate of potash (1400 kg)");
+    expect(html).not.toContain("05 Nov");
   });
 
   it("says there is nothing to sell rather than showing an empty form", () => {

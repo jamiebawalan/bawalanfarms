@@ -70,27 +70,6 @@ export async function loadStockScreen() {
         ? t.category
         : "care") as "care" | "protection" | "forcing",
     })),
-    /*
-     * Oldest lot first, which is the order the shed is meant to be emptied in
-     * and the order every other screen already draws in. The Lots list above
-     * reads newest first because that is the order things were bought; a
-     * picker inherited that and quietly offered the newest sack first, so
-     * months of use piled onto the lot bought that morning while older lots
-     * sat untouched.
-     */
-    lotOptions: [...open]
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .map((l) => ({
-        id: l.id,
-        label: l.label,
-        // On the chip, because six identical "Urea (46-0-0)" chips cannot be
-        // told apart by anybody standing at the shed door.
-        date: l.date,
-        unit: l.unit,
-        remaining: l.remaining,
-        unitCostCentavos: l.unitCostCentavos,
-        kgPerUnit: kgPerUnitOf(ledger, l.inputType),
-      })),
     openCycles: openCyclesOf(ledger, today),
     /*
      * The shed as the man using it sees it: one line per thing, totalled
