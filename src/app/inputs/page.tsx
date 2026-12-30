@@ -1,4 +1,4 @@
-import { Card, Empty, Money, Note, Page, Stat, StatGrid } from "@/components/ui";
+import { Card, Empty, Note, Page, Stat, StatGrid } from "@/components/ui";
 import { LiquidateForm } from "@/components/inputs-client";
 import { loadStockScreen } from "@/lib/db/stock-screen";
 import { formatDate } from "@/lib/domain/dates";
@@ -34,27 +34,43 @@ export default async function InputsPage() {
         <LiquidateForm lots={lotOptions} />
       </Card>
 
-      <Card title="Lots">
+      <Card title="What is in the shed">
         {lots.length === 0 ? (
           <Empty>Nothing bought yet.</Empty>
         ) : (
           <ul className="divide-y-2 divide-line">
-            {lots.map((l) => (
-              <li key={l.id} className="py-3">
+            {byInput(lots).map((g) => (
+              <li key={g.inputType} className="py-3">
+                {/*
+                  * One figure per thing, because that is the question being
+                  * asked: how much urea is there. The lots under it are where
+                  * the money is kept — six of them at one price answered the
+                  * question six times and never once added up.
+                  */}
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-semibold">{l.label}</span>
-                  <Money centavos={l.totalCentavos} />
-                </div>
-                <div className="mt-0.5 flex items-baseline justify-between gap-3 text-sm text-ink-soft">
-                  <span>
-                    {formatDate(l.date)}
-                    {l.supplier ? ` · ${l.supplier}` : ""}
-                    {l.sold > 0 ? ` · ${l.sold} ${l.unit} sold off` : ""}
-                  </span>
-                  <span className="tabular font-semibold text-ink">
-                    {l.remaining} of {l.quantity} {l.unit} left
+                  <span className="font-semibold">{g.label}</span>
+                  <span className="tabular font-bold">
+                    {g.onHand} {g.unit}
                   </span>
                 </div>
+                <ul className="mt-1">
+                  {g.lots.map((l) => (
+                    <li
+                      key={l.id}
+                      className="flex items-baseline justify-between gap-3 py-0.5 text-sm text-ink-soft"
+                    >
+                      <span>
+                        {formatDate(l.date)}
+                        {l.supplier ? ` · ${l.supplier}` : ""}
+                        {l.sold > 0 ? ` · ${l.sold} ${l.unit} sold off` : ""}
+                      </span>
+                      <span className="tabular">
+                        {l.remaining} of {l.quantity} {l.unit} ·{" "}
+                        {formatPeso(l.totalCentavos)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>
@@ -68,4 +84,45 @@ export default async function InputsPage() {
       </Note>
     </Page>
   );
+}
+
+/**
+ * The lots gathered under the thing they are lots of.
+ *
+ * Newest first inside each group, which is the order they were bought in and
+ * the order somebody looking for "the one from yesterday" reads in. The
+ * drawing order is the opposite and deliberately not shown here: which sack
+ * empties first is the app's business now.
+ */
+function byInput<
+  T extends {
+    inputType: string;
+    label: string;
+    unit: string;
+    date: string;
+    remaining: number;
+  },
+>(lots: readonly T[]) {
+  const groups = new Map<string, { inputType: string; label: string; unit: string; lots: T[] }>();
+  for (const lot of lots) {
+    const group = groups.get(lot.inputType);
+    if (group === undefined) {
+      groups.set(lot.inputType, {
+        inputType: lot.inputType,
+        label: lot.label,
+        unit: lot.unit,
+        lots: [lot],
+      });
+    } else {
+      group.lots.push(lot);
+    }
+  }
+  return [...groups.values()]
+    .map((g) => ({
+      ...g,
+      lots: [...g.lots].sort((a, b) => b.date.localeCompare(a.date)),
+      onHand:
+        Math.round(g.lots.reduce((a, l) => a + l.remaining, 0) * 1000) / 1000,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }

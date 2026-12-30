@@ -13,13 +13,13 @@ export const dynamic = "force-dynamic";
  * when you are standing at the shed with the sack in front of you.
  */
 export default async function UseInputsPage() {
-  const { lotOptions, openCycles } = await loadStockScreen();
+  const { shelfItems, shed, openCycles } = await loadStockScreen();
 
   return (
     <Page title="Use inputs" subtitle="This is where stock becomes a cost.">
       <LogTabs />
 
-      <DrawForm lots={lotOptions} cycles={openCycles} />
+      <DrawForm items={shelfItems} shed={shed} cycles={openCycles} />
 
       <Note tone="info">
         Using several things on one plot at once? The plot&rsquo;s own page

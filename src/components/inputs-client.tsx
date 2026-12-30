@@ -7,8 +7,10 @@ import {
 } from "./ui";
 import { newId, send } from "@/lib/queue";
 import { formatPeso, lineTotal, parsePeso } from "@/lib/domain/money";
-import { formatDate, todayISO } from "@/lib/domain/dates";
+import { formatDate, formatDateShort, todayISO } from "@/lib/domain/dates";
 import { suggestDrawQuantity } from "@/lib/domain/dosing";
+import { drawUnits, samePurchaseExists, type StockLot } from "@/lib/domain/draws";
+import type { ShelfItem } from "./use-inputs";
 
 export type InputCategory = "care" | "protection" | "forcing";
 type InputType = {
@@ -32,6 +34,8 @@ const SHELVES: { key: InputCategory; label: string }[] = [
 type Lot = {
   id: string;
   label: string;
+  /** When it was bought. On the chip: six lots of urea look alike without it. */
+  date: string;
   unit: string;
   remaining: number;
   unitCostCentavos: number;
@@ -118,7 +122,7 @@ export function LiquidateForm({ lots }: { lots: Lot[] }) {
         <ChipGroup>
           {lots.map((l) => (
             <Chip key={l.id} selected={lotId === l.id} onClick={() => setLotId(l.id)}>
-              {l.label} ({l.remaining} {l.unit})
+              {l.label} · {formatDateShort(l.date)} ({l.remaining} {l.unit})
             </Chip>
           ))}
         </ChipGroup>
@@ -188,72 +192,99 @@ export function LiquidateForm({ lots }: { lots: Lot[] }) {
 /**
  * Drawing stock. This is the moment a bulk purchase becomes a cost on a cycle.
  *
- * The quantity is suggested from the cycle's latest plant count at 40g a plant
- * and 50kg a sack — the arithmetic he was already doing by hand in the margin
- * of the old book. It is shown with its working, and it is always editable.
+ * It asks what came out of the shed and which plot it went onto. It does not
+ * ask which lot, and that is the point: the farm held six lots of urea, all
+ * 250 kg at one price and indistinguishable on a chip, and this form offered
+ * the newest one first. A week of real use piled onto the sack bought that
+ * morning while 1,250 kg sat in lots the app called untouched.
+ *
+ * So the lots are the app's problem now. The walk is oldest first — the same
+ * one the plot's own page has always used — and a want spanning two lots is
+ * split across them at each lot's own price, so a plot's P&L still reflects
+ * what was actually paid.
  */
-export function DrawForm({ lots, cycles }: { lots: Lot[]; cycles: CycleOption[] }) {
+export function DrawForm({
+  items, shed, cycles,
+}: {
+  items: ShelfItem[];
+  shed: StockLot[];
+  cycles: CycleOption[];
+}) {
   const router = useRouter();
   const today = todayISO();
 
-  const [lotId, setLotId] = useState<string | null>(lots[0]?.id ?? null);
+  const [inputType, setInputType] = useState<string | null>(null);
   const [cycleId, setCycleId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState("");
-  const [touched, setTouched] = useState(false);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const lot = lots.find((l) => l.id === lotId) ?? null;
+  const item = items.find((i) => i.inputType === inputType) ?? null;
   const cycle = cycles.find((c) => c.id === cycleId) ?? null;
+  const amount = Number(quantity);
+  const valid = item !== null && Number.isFinite(amount) && amount > 0;
 
+  /** What this would take, lot by lot, oldest first. */
+  const plan = useMemo(
+    () =>
+      item === null || !valid
+        ? null
+        : drawUnits(item.inputType, amount, shed, item.unit),
+    [item, amount, valid, shed],
+  );
+  const short = plan !== null && plan.shortfall > 0;
+
+  /*
+   * What the protocol would ask for: offered, never filled in.
+   *
+   * It used to pre-fill the box and stand as the answer whenever the box was
+   * untouched, so a whole round could leave the shed on a tap nobody read.
+   * Offered on a line he can take, it is help; filled in for him, it is a
+   * figure he agrees to without having said it.
+   */
   const suggestion = useMemo(() => {
-    if (!lot || !cycle) return null;
+    if (item === null || cycle === null) return null;
     return suggestDrawQuantity({
       observations: cycle.counts,
       onDate: date,
-      kgPerUnit: lot.kgPerUnit,
+      kgPerUnit: item.unit.toLowerCase() === "kg" ? 1 : null,
+      unit: item.unit,
     });
-  }, [lot?.id, cycle?.id, date]);
+  }, [item, cycle, date]);
 
-  const effective = touched ? Number(quantity) : (suggestion?.quantity ?? Number(quantity));
-  const overDrawn = lot !== null && Number.isFinite(effective) && effective > lot.remaining;
-  const cost = lot && Number.isFinite(effective) && effective > 0
-    ? lineTotal(lot.unitCostCentavos, effective)
-    : null;
-
-  if (lots.length === 0) {
+  if (items.length === 0) {
     return <Note tone="info">No stock on hand. Record a purchase first.</Note>;
   }
 
   async function save() {
-    if (!lot || !cycleId || !Number.isFinite(effective) || effective <= 0) return;
+    if (plan === null || cycleId === null || short || plan.draws.length === 0) return;
     setSaving(true);
     setError(null);
 
-    const id = newId();
     const result = await send({
-      id,
-      endpoint: "/api/inputs",
+      id: newId(),
+      endpoint: "/api/draws",
       body: {
-        kind: "draw",
-        id,
-        purchase_id: lot.id,
         cycle_id: cycleId,
         date,
-        quantity: effective,
-        dose_note: note.trim() || suggestion?.workingNote,
+        note: note.trim() || undefined,
+        lines: plan.draws.map((d) => ({
+          id: newId(),
+          purchase_id: d.purchaseId,
+          quantity: d.quantity,
+        })),
       },
-      describe: `${effective} ${lot.unit} ${lot.label} → ${cycle?.label ?? "cycle"}`,
+      describe: `${amount} ${item?.unit ?? ""} ${item?.label ?? ""} → ${cycle?.label ?? "cycle"}`,
     });
 
     setSaving(false);
     if (result.ok || result.queued) {
       setSaved(true);
       setQuantity("");
-      setTouched(false);
+      setNote("");
       router.refresh();
     } else {
       setError(result.error);
@@ -264,15 +295,25 @@ export function DrawForm({ lots, cycles }: { lots: Lot[]; cycles: CycleOption[] 
     <>
       {saved ? <Note tone="good">Recorded. It is now a cost on that cycle.</Note> : null}
 
-      <Field label="From which lot?">
-        <ChipGroup>
-          {lots.map((l) => (
-            <Chip key={l.id} selected={lotId === l.id} onClick={() => setLotId(l.id)}>
-              {l.label} ({l.remaining} {l.unit})
-            </Chip>
-          ))}
-        </ChipGroup>
-      </Field>
+      {SHELVES.map((shelf) => {
+        const onThisShelf = items.filter((i) => i.category === shelf.key);
+        if (onThisShelf.length === 0) return null;
+        return (
+          <Field key={shelf.key} label={shelf.label}>
+            <ChipGroup>
+              {onThisShelf.map((i) => (
+                <Chip
+                  key={i.inputType}
+                  selected={inputType === i.inputType}
+                  onClick={() => setInputType(i.inputType)}
+                >
+                  {i.label} ({i.onHand} {i.unit})
+                </Chip>
+              ))}
+            </ChipGroup>
+          </Field>
+        );
+      })}
 
       <Field label="For which cycle?">
         {cycles.length === 0 ? (
@@ -289,42 +330,43 @@ export function DrawForm({ lots, cycles }: { lots: Lot[]; cycles: CycleOption[] 
       </Field>
 
       <Field
-        label={`How much? (${lot?.unit ?? "units"})`}
+        label={`How much? (${item?.unit ?? "units"})`}
         htmlFor="draw-qty"
-        hint={
-          suggestion && !touched
-            ? suggestion.workingNote
-            : lot
-              ? `${lot.remaining} ${lot.unit} left in this lot`
-              : undefined
+        hint={item === null ? undefined : `${item.onHand} ${item.unit} in the shed`}
+        error={
+          short ? `The shed has only ${item?.onHand} ${item?.unit} of that left.` : undefined
         }
-        error={overDrawn ? `That lot only has ${lot?.remaining} ${lot?.unit} left.` : undefined}
       >
         <AmountInput
           id="draw-qty"
-          value={touched ? quantity : (suggestion?.quantity ?? "").toString()}
-          onChange={(e) => { setTouched(true); setQuantity(e.target.value); }}
+          value={quantity}
+          onChange={(e) => setQuantity(e.target.value)}
           placeholder="0"
         />
       </Field>
 
-      {suggestion && touched ? (
+      {suggestion !== null && !valid ? (
         <Button
           variant="quiet"
           size="md"
           className="mb-4 px-0"
-          onClick={() => { setTouched(false); setQuantity(""); }}
+          onClick={() => setQuantity(String(suggestion.quantity))}
         >
-          Use the suggested {suggestion.quantity}
+          Use the protocol round: {suggestion.workingNote}
         </Button>
       ) : null}
 
-      {cost !== null ? (
+      {plan !== null && !short && plan.costCentavos > 0 ? (
         <div className="mb-4 rounded-xl border-2 border-line bg-paper-sunk px-4 py-3">
           <span className="text-sm font-bold uppercase tracking-wide text-ink-soft">
             Cost to this cycle
           </span>
-          <div className="tabular text-3xl font-bold">{formatPeso(cost)}</div>
+          <div className="tabular text-3xl font-bold">{formatPeso(plan.costCentavos)}</div>
+          {plan.draws.length > 1 ? (
+            <span className="text-sm text-ink-soft">
+              off {plan.draws.length} lots, oldest first, each at what it cost
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -334,7 +376,12 @@ export function DrawForm({ lots, cycles }: { lots: Lot[]; cycles: CycleOption[] 
         </summary>
         <div className="mt-3">
           <Field label="Date" htmlFor="draw-date" hint={formatDate(date)}>
-            <Input id="draw-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <Input
+              id="draw-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
           </Field>
           <Field label="Dose note" htmlFor="draw-note">
             <Input
@@ -351,17 +398,34 @@ export function DrawForm({ lots, cycles }: { lots: Lot[]; cycles: CycleOption[] 
 
       <Button
         className="w-full"
-        disabled={saving || !lot || !cycleId || overDrawn || !(effective > 0)}
+        disabled={saving || !valid || cycleId === null || short}
         onClick={save}
       >
-        {saving ? "Saving…" : cost !== null ? `Take out ${formatPeso(cost)} worth` : "Take out"}
+        {saving
+          ? "Saving…"
+          : plan !== null && !short && plan.costCentavos > 0
+            ? `Take out ${formatPeso(plan.costCentavos)} worth`
+            : "Take out"}
       </Button>
     </>
   );
 }
 
+export type ExistingLot = {
+  inputType: string;
+  date: string;
+  quantity: number;
+  unitCostCentavos: number;
+};
+
 /** Recording a purchase. Explicitly not a cost against any plot. */
-export function PurchaseForm({ inputTypes }: { inputTypes: InputType[] }) {
+export function PurchaseForm({
+  inputTypes,
+  existing = [],
+}: {
+  inputTypes: InputType[];
+  existing?: ExistingLot[];
+}) {
   const router = useRouter();
   const today = todayISO();
 
@@ -373,11 +437,34 @@ export function PurchaseForm({ inputTypes }: { inputTypes: InputType[] }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [confirmedDuplicate, setConfirmedDuplicate] = useState(false);
 
   const chosen = inputTypes.find((t) => t.code === type) ?? null;
   const qty = Number(quantity);
   const unit = parsePeso(unitCost);
   const total = unit !== null && qty > 0 ? lineTotal(unit, qty) : null;
+
+  /*
+   * The same thing, the same day, the same amount, the same price.
+   *
+   * Which is what a purchase recorded twice looks like, and the farm has six
+   * lots of urea to prove it happens: the save gives no sign the shed grew —
+   * the lots are on another screen — so somebody unsure whether it went
+   * through does it again. A second real purchase of exactly this shape is
+   * possible but rare, so this warns and lets it through rather than
+   * refusing. It has to be caught here: nothing in the app can delete a lot
+   * once it is written.
+   */
+  const alreadyRecorded =
+    chosen !== null &&
+    unit !== null &&
+    qty > 0 &&
+    samePurchaseExists(existing, {
+      inputType: chosen.code,
+      date,
+      quantity: qty,
+      unitCostCentavos: unit,
+    });
 
   async function save() {
     if (!chosen || total === null) return;
@@ -406,6 +493,7 @@ export function PurchaseForm({ inputTypes }: { inputTypes: InputType[] }) {
       setSaved(true);
       setQuantity("");
       setUnitCost("");
+      setConfirmedDuplicate(false);
       router.refresh();
     } else {
       setError(result.error);
@@ -474,10 +562,31 @@ export function PurchaseForm({ inputTypes }: { inputTypes: InputType[] }) {
         <Input id="buy-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
 
+      {alreadyRecorded && !confirmedDuplicate ? (
+        <Note tone="warn">
+          This is already in the shed: {quantity} {chosen?.unit}{" "}
+          {chosen?.label} on {formatDate(date)} at the same price. If it went
+          through the first time, nothing more is needed. A lot recorded twice
+          cannot be deleted afterwards.
+        </Note>
+      ) : null}
+
       {error ? <Note tone="danger">{error}</Note> : null}
 
-      <Button className="w-full" disabled={saving || !chosen || total === null} onClick={save}>
-        {saving ? "Saving…" : "Record the purchase"}
+      <Button
+        className="w-full"
+        disabled={saving || !chosen || total === null}
+        onClick={
+          alreadyRecorded && !confirmedDuplicate
+            ? () => setConfirmedDuplicate(true)
+            : save
+        }
+      >
+        {saving
+          ? "Saving…"
+          : alreadyRecorded && !confirmedDuplicate
+            ? "This is a second purchase — record it"
+            : "Record the purchase"}
       </Button>
     </>
   );

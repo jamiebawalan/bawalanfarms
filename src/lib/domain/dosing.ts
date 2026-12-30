@@ -55,6 +55,8 @@ export function suggestDrawQuantity(args: {
   onDate: string;
   kgPerUnit: number | null;
   gramsPerPlant?: number;
+  /** What the shed counts this in. Only the words change. */
+  unit?: string;
 }): DoseSuggestion | null {
   const { observations, onDate, kgPerUnit } = args;
   const gramsPerPlant = args.gramsPerPlant ?? GRAMS_PER_PLANT;
@@ -68,14 +70,27 @@ export function suggestDrawQuantity(args: {
   const quantity = round3(gramsNeeded / gramsPerUnit);
 
   const plantsPerUnit = Math.floor(gramsPerUnit / gramsPerPlant);
+
+  /*
+   * Say it in the unit the shed actually counts in.
+   *
+   * Fertiliser moved from 50 kg sacks to kilos in 0036; this note did not,
+   * and went on saying "636 sacks (one 1kg sack covers 25 plants)" over a
+   * figure that was plainly kilos. A sentence that has to be mentally
+   * corrected is worse than no sentence, because the correcting stops.
+   */
+  const unit = (args.unit ?? "sack").toLowerCase();
+  const inSacks = unit === "sack" || unit === "sacks";
   return {
     quantity,
     plantCount: observed.count,
     countDate: observed.date,
     workingNote:
       `${observed.count.toLocaleString("en-PH")} plants at ${gramsPerPlant}g ` +
-      `= ${quantity} sacks (one ${kgPerUnit}kg sack covers ` +
-      `${plantsPerUnit.toLocaleString("en-PH")} plants)`,
+      (inSacks
+        ? `= ${quantity} sacks (one ${kgPerUnit}kg sack covers ` +
+          `${plantsPerUnit.toLocaleString("en-PH")} plants)`
+        : `= ${quantity} ${unit}`),
   };
 }
 

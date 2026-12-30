@@ -260,3 +260,38 @@ export function proposeDraws(
     anyShortfall: lines.some((l) => l.shortfall > 0),
   };
 }
+
+/**
+ * Has this exact purchase already been written down?
+ *
+ * The same input, the same day, the same amount, the same price. Which is
+ * what one purchase entered twice looks like — the farm has six lots of urea
+ * and bought two — and the database cannot tell: the only unique keys are the
+ * id the phone made and the import key. Nothing in the app can delete a lot
+ * afterwards either, so the one place to catch it is before it is written.
+ *
+ * A warning rather than a refusal: buying the same sack at the same price
+ * twice in a day is rare, not impossible.
+ */
+export function samePurchaseExists(
+  existing: readonly {
+    inputType: string;
+    date: string;
+    quantity: number;
+    unitCostCentavos: number;
+  }[],
+  candidate: {
+    inputType: string;
+    date: string;
+    quantity: number;
+    unitCostCentavos: number;
+  },
+): boolean {
+  return existing.some(
+    (l) =>
+      l.inputType === candidate.inputType &&
+      l.date === candidate.date &&
+      l.quantity === candidate.quantity &&
+      l.unitCostCentavos === candidate.unitCostCentavos,
+  );
+}
