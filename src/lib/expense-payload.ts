@@ -26,7 +26,7 @@ export const ExpensePayload = z
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     category: z.enum([
       "Labor", "Farm Inputs", "Farm Transport", "Selling Transport",
-      "Machines", "Miscellaneous",
+      "Machines", "Admin", "Miscellaneous",
     ]),
     activity: z.string().min(1),
     activity_other_note: z.string().optional(),

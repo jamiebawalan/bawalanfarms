@@ -550,4 +550,24 @@ select assert_accepts($$
   values ('22222222-2222-2222-2222-222222222222', null, date '2024-03-13', 11, 'sold') $$,
   'selling the last 11 sacks empties the lot');
 
+-- 20. The Admin category (0049) ----------------------------------------------
+-- A salary for running the farm is Admin, not Labor, and the labour_mode
+-- constraint has to keep holding for it: daily, pakyaw and kasama are ways of
+-- paying for a day in the field, and a monthly salary is none of them.
+select assert_accepts($$
+  with e as (
+    insert into expenses (date, category, activity, attribution, amount_centavos, paid_to)
+    values (current_date, 'Admin', 'admin_salary', 'split', 39000000, 'Manager')
+    returning id)
+  insert into expense_allocations (expense_id, plot_id, cycle_id, amount_centavos)
+  select e.id, i.plot1, '11111111-1111-1111-1111-111111111111'::uuid, 20000000 from e, ids i
+  union all select e.id, i.plot2, null::uuid, 19000000 from e, ids i $$,
+  'a year of salary filed as Admin splits across plots');
+
+select assert_rejects($$
+  insert into expenses (date, category, activity, attribution, farm_wide_reason,
+                        labour_mode, amount_centavos)
+  values (current_date, 'Admin', 'admin_salary', 'farm_wide', 'general', 'daily', 50000) $$,
+  'a salary cannot carry a field-labour mode');
+
 rollback;

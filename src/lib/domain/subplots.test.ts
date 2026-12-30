@@ -19,6 +19,8 @@ describe("which number divides a shared cost", () => {
     expect(basisFor("Labor")).toBe("land");
     expect(basisFor("Machines")).toBe("land");
     expect(basisFor("Farm Transport")).toBe("land");
+    // A salary is not bought and applied to plants: it divides like the ground.
+    expect(basisFor("Admin")).toBe("land");
   });
 
   it("uses the plants for what is bought and applied to them", () => {

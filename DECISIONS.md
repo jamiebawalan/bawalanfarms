@@ -243,3 +243,27 @@ authority to correct someone else's certificate. `lab_reports.analysis_note`
 holds the lab's own wording as text; nothing in the app reads it. The dates the
 app does use — when the sample was taken, when the report was issued — are
 columns, and both are sound.
+
+### Admin is a seventh cost category, and a salary is not Labor
+
+`0049` adds `Admin` to `expense_category`, between Machines and Miscellaneous,
+for money paid to run the farm rather than to work a plot — the management
+salary above all.
+
+It is not Labor. Labor here means field work, and `labour_mode` says so: daily,
+pakyaw or kasama are all ways of paying for a day in the field, and a monthly
+salary is none of the three. Filing it under Labor would make every per-plot
+"what did the field work cost" figure overstate the field work. It is not
+Miscellaneous either, which already holds soil tests, buildings, travel and the
+office, and is the one line nobody reads.
+
+The split rule is unchanged: `basisFor` sends Admin to land, like every
+category except Farm Inputs. A salary is not bought and applied to plants.
+
+`0050` adds the `admin_salary` activity and moves the existing `admin` activity
+onto the new category. `default_category` only pre-fills the next entry, so no
+historical row moves and no report changes.
+
+**The two files must be run separately.** Postgres refuses to use a new enum
+value in the transaction that created it, and the Supabase SQL editor runs a
+whole paste as one transaction.

@@ -1,0 +1,28 @@
+-- 0049_admin_category.sql — a seventh kind of money: Admin.
+--
+-- The farm pays a salary for running the farm rather than for working a plot:
+-- the books, the buying, the dealing with buyers. Until now the only home for
+-- it was 'Miscellaneous', which also holds soil tests, buildings, travel and
+-- the office — so a management salary large enough to matter would have
+-- disappeared into the one line nobody can read.
+--
+-- It is not 'Labor' either. Labor on this farm means field work, and the
+-- labour_mode constraint says so: daily, pakyaw or kasama, all of them ways of
+-- paying for a day in the field. A monthly salary is none of the three, and
+-- filing it under Labor would make every per-plot "what did the field work
+-- cost" figure overstate the field work.
+--
+-- The rule the catalogue has always followed still holds: the activity says
+-- what work was done, the category says what kind of money paid for it. So
+-- Admin is a category, not an activity — the existing 'admin' activity and the
+-- new 'admin_salary' one both land in it.
+--
+-- RUN THIS FILE ON ITS OWN, then 0050 afterwards.
+--
+-- Postgres refuses to use a new enum value in the transaction that added it,
+-- and the Supabase SQL editor runs a whole paste as one transaction. 0050
+-- writes rows that carry 'Admin', so pasting both together fails with
+-- "unsafe use of new value of enum type expense_category". Run this, wait for
+-- it to report success, then run 0050.
+
+alter type expense_category add value if not exists 'Admin' before 'Miscellaneous';
