@@ -267,3 +267,35 @@ historical row moves and no report changes.
 **The two files must be run separately.** Postgres refuses to use a new enum
 value in the transaction that created it, and the Supabase SQL editor runs a
 whole paste as one transaction.
+
+### Where "very low" starts is a rule of thumb, and says so
+
+`0051` bands every leaf-tissue result: very low, suboptimal, optimal, high.
+The recommended ranges — N 1.5–2.5%, K 3–6.5%, Mg 0.3–0.6%, Fe 100–200 ppm —
+come from the D-leaf analysis of the November 2026 results, which is explicit
+that they are working targets from published guidelines, vary with plant
+maturity and sampling method, and are not confirmed Del Monte standards. Every
+row carries that sentence in `source`.
+
+What that analysis does not give is a floor below the range. So the cut
+between "suboptimal" and "very low" is 70% of the range's minimum — chosen
+while building the screen, not from agronomy, and labelled as such in its own
+`source`. It lives in one constant at the top of the migration.
+
+**To change it:** edit `very_low_factor` in `0051` and re-run the seed, or
+update the two bands directly:
+
+```sql
+update lab_ranges set upper_value = 1.20 where determination = 'tissue_n' and band = 'very_low';
+update lab_ranges set lower_value = 1.20 where determination = 'tissue_n' and band = 'suboptimal';
+```
+
+### Soil results are shown with no verdict
+
+There are no soil ranges. The protocol does carry soil numbers, but they are
+fertiliser decision rules ("DAP only if soil P is below 12 ppm"), not
+nutritional targets, and the potassium one is in ppm against a certificate
+reported in cmol/kg. Reading a rule about which sack to open as a verdict on
+the ground would be inventing agronomy, so a soil result shows its figure and
+says "No target on file" — which is true, and is what a person needs to know
+before acting on the screen.

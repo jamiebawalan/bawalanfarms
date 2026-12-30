@@ -19,7 +19,7 @@ export async function loadLedger(): Promise<Ledger> {
     plots, plotAreas, cycles, expenses, allocations, purchases, draws, inputTypes,
     harvests, harvestLines, sales, saleLines, plantCounts, capitalAssets,
     buyers, products, activities, crops, subPlots, leaves, leafPlants,
-    labReports, labDeterminations, labResults, nutrients, inputNutrients,
+    labReports, labDeterminations, labResults, labRanges, nutrients, inputNutrients,
     boundaries, tasks,
     settings,
   ] = await Promise.all([
@@ -61,6 +61,7 @@ export async function loadLedger(): Promise<Ledger> {
     supabase.from("lab_reports").select("*"),
     supabase.from("lab_determinations").select("*").order("sort_order"),
     supabase.from("lab_results").select("*"),
+    supabase.from("lab_ranges").select("*"),
     supabase.from("nutrients").select("*").order("sort_order"),
     supabase.from("input_nutrients").select("*"),
     supabase.from("plot_boundaries").select("*"),
@@ -280,6 +281,14 @@ export async function loadLedger(): Promise<Ledger> {
     inputNutrients: optional<any>(inputNutrients, "input nutrients").map((r) => ({
       inputType: r.input_type, nutrient: r.nutrient,
       percent: Number(r.percent), source: r.source ?? "",
+    })),
+    labRanges: optional<any>(labRanges, "lab ranges").map((r) => ({
+      determination: r.determination, band: r.band, unit: r.unit ?? "",
+      lowerValue: r.lower_value === null || r.lower_value === undefined
+        ? null : Number(r.lower_value),
+      upperValue: r.upper_value === null || r.upper_value === undefined
+        ? null : Number(r.upper_value),
+      source: r.source ?? "", note: r.note ?? null,
     })),
     boundaries: optional<any>(boundaries, "plot boundaries").map((b) => ({
       plotId: b.plot_id, part: b.part,

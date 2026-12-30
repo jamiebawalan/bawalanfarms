@@ -152,6 +152,7 @@ export function makeLedger(): Ledger {
     labReports: [],
     labDeterminations: [],
     labResults: [],
+    labRanges: [],
     boundaries: [],
     tasks: [],
     settings: DEFAULT_SETTINGS,

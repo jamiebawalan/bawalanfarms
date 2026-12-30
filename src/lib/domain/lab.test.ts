@@ -7,9 +7,24 @@
  * column order; and no plot appears on all three.
  */
 import { describe, expect, it } from "vitest";
-import { formatLabValue, labKindLabel, labReportsFor, latestLabValue } from "./lab";
+import {
+  bandFor, expectedRange, formatLabValue, labBar, labKindLabel, labReportsFor,
+  latestLabValue,
+} from "./lab";
 import { makeLedger } from "./fixture";
-import type { Ledger } from "./types";
+import type { LabRange, Ledger } from "./types";
+
+/**
+ * Iron, as the D-leaf analysis of the November results has it: 100 to 200
+ * mg/kg, open below and open above. The only range the farm has actually
+ * supplied, and the three-band shape it comes in.
+ */
+const IRON: LabRange[] = [
+  { determination: "tissue_fe", band: "very_low", unit: "mg/kg", lowerValue: null, upperValue: 70, source: "rule of thumb", note: null },
+  { determination: "tissue_fe", band: "suboptimal", unit: "mg/kg", lowerValue: 70, upperValue: 100, source: "D-leaf guidelines", note: null },
+  { determination: "tissue_fe", band: "optimal", unit: "mg/kg", lowerValue: 100, upperValue: 200, source: "D-leaf guidelines", note: null },
+  { determination: "tissue_fe", band: "high", unit: "mg/kg", lowerValue: 200, upperValue: null, source: "D-leaf guidelines", note: null },
+];
 
 const withLab = (): Ledger => ({
   ...makeLedger(),
@@ -153,5 +168,117 @@ describe("how a number reads", () => {
   it("names the two kinds of sample as the farm does", () => {
     expect(labKindLabel("soil")).toBe("Soil");
     expect(labKindLabel("tissue")).toBe("Leaf tissue");
+  });
+});
+
+describe("which band a result falls in", () => {
+  const band = (value: number) => bandFor(IRON, "tissue_fe", "mg/kg", value)?.band ?? null;
+
+  it("reads the farm's own five iron results the way the analysis did", () => {
+    // Plots 10, 14 and 24 came back Normal; plots 7 and 23 came back High.
+    expect(band(102.32)).toBe("optimal");
+    expect(band(147.65)).toBe("optimal");
+    expect(band(195.61)).toBe("optimal");
+    expect(band(450.88)).toBe("high");
+    expect(band(455.61)).toBe("high");
+  });
+
+  it("includes the floor and excludes the ceiling, so bands meet cleanly", () => {
+    expect(band(100)).toBe("optimal");
+    expect(band(200)).toBe("high");
+    expect(band(99.99)).toBe("suboptimal");
+    expect(band(69.99)).toBe("very_low");
+  });
+
+  it("gives no verdict for a determination with no target", () => {
+    expect(bandFor(IRON, "tissue_n", "%", 1.45)).toBeNull();
+  });
+
+  it("refuses a target whose unit is not the one the lab reported", () => {
+    // The whole soil-potassium problem: a ppm target against a cmol/kg result
+    // would colour a plot green on arithmetic nobody did.
+    const ppm: LabRange[] = [{
+      determination: "soil_exch_k", band: "optimal", unit: "ppm",
+      lowerValue: 100, upperValue: 200, source: "the protocol", note: null,
+    }];
+    expect(bandFor(ppm, "soil_exch_k", "cmol/kg", 0.88)).toBeNull();
+  });
+
+  it("carries the source through, so a target can be argued with", () => {
+    expect(bandFor(IRON, "tissue_fe", "mg/kg", 147.65)?.source).toBe("D-leaf guidelines");
+  });
+});
+
+describe("the target shown beside a result", () => {
+  it("writes the optimal band out in full", () => {
+    expect(expectedRange(IRON, "tissue_fe", "mg/kg")).toBe("100.00 to 200.00 mg/kg");
+  });
+
+  it("is null where no optimal band has been entered", () => {
+    expect(expectedRange(IRON, "tissue_n", "%")).toBeNull();
+  });
+
+  it("reads as a bound, not a half-empty range, when it is open-ended", () => {
+    const atLeast: LabRange[] = [{
+      determination: "tissue_n", band: "optimal", unit: "%",
+      lowerValue: 1.3, upperValue: null, source: "x", note: null,
+    }];
+    expect(expectedRange(atLeast, "tissue_n", "%")).toBe("at least 1.30%");
+    const below: LabRange[] = [{
+      determination: "tissue_n", band: "optimal", unit: "%",
+      lowerValue: null, upperValue: 1.8, source: "x", note: null,
+    }];
+    expect(expectedRange(below, "tissue_n", "%")).toBe("below 1.80%");
+  });
+});
+
+describe("a result read together with its target", () => {
+  it("attaches the band, the target and the source to the value", () => {
+    const ledger: Ledger = { ...withLab(), labRanges: IRON };
+    const [report] = labReportsFor(ledger, "p2");
+    const iron = report!.values.find((v) => v.determination === "tissue_fe");
+    expect(iron!.band).toBe("optimal");
+    expect(iron!.expected).toBe("100.00 to 200.00 mg/kg");
+    expect(iron!.source).toBe("D-leaf guidelines");
+  });
+
+  it("leaves a result with no target with no verdict at all", () => {
+    const ledger: Ledger = { ...withLab(), labRanges: IRON };
+    const [report] = labReportsFor(ledger, "p2");
+    const nitrogen = report!.values.find((v) => v.determination === "tissue_n");
+    expect(nitrogen!.band).toBeNull();
+    expect(nitrogen!.expected).toBeNull();
+    expect(nitrogen!.source).toBeNull();
+  });
+});
+
+describe("the bar drawn beside a result", () => {
+  it("scales the axis so a result far above the band still fits", () => {
+    // Plot 7's iron, 450.88 against a band of 100 to 200.
+    const bar = labBar(IRON, "tissue_fe", "mg/kg", 450.88)!;
+    expect(bar.valuePct).toBeCloseTo(90.91, 1);
+    expect(bar.bandStartPct).toBeCloseTo(20.16, 1);
+    expect(bar.bandEndPct).toBeCloseTo(40.33, 1);
+  });
+
+  it("leaves a result inside the band short of the end of the track", () => {
+    // Plot 14's iron, 147.65: the axis is set by the top of the band, not by
+    // the value, so an in-range result does not look maxed out.
+    const bar = labBar(IRON, "tissue_fe", "mg/kg", 147.65)!;
+    expect(bar.valuePct).toBeLessThan(bar.bandEndPct);
+    expect(bar.valuePct).toBeGreaterThan(bar.bandStartPct);
+    expect(bar.bandEndPct).toBeCloseTo(90.91, 1);
+  });
+
+  it("draws nothing where there is no target to draw against", () => {
+    expect(labBar(IRON, "tissue_n", "%", 1.45)).toBeNull();
+  });
+
+  it("draws nothing for an open-ended band, which has no width", () => {
+    const open: LabRange[] = [{
+      determination: "tissue_n", band: "optimal", unit: "%",
+      lowerValue: 1.5, upperValue: null, source: "x", note: null,
+    }];
+    expect(labBar(open, "tissue_n", "%", 1.4)).toBeNull();
   });
 });
