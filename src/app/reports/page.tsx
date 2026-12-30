@@ -39,6 +39,11 @@ const REPORTS = [
     title: "Unattached costs",
     blurb: "Money on a plot with no cycle open — the gap to keep closed",
   },
+  {
+    href: "/reports/stock-check",
+    title: "Stock check",
+    blurb: "What was applied, against what actually left the shed",
+  },
 ] as const;
 
 export default async function ReportsPage() {

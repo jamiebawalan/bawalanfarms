@@ -172,8 +172,12 @@ export function checkInputUse(
           (row.state === "no_work" && o.state === "no_stock")),
     );
     if (mate !== undefined) {
+      // Both halves, in the one pass. Marking only the row being looked at
+      // would leave its other half still shouting on its own day.
       row.state = "nearby";
       row.pairedWith = mate.date;
+      mate.state = "nearby";
+      mate.pairedWith = row.date;
     }
   }
 
