@@ -570,4 +570,93 @@ select assert_rejects($$
   values (current_date, 'Admin', 'admin_salary', 'farm_wide', 'general', 'daily', 50000) $$,
   'a salary cannot carry a field-labour mode');
 
+-- 21. A cost can become equipment, and stop being it (0052) -------------------
+--
+-- A chainsaw and a knapsack sprayer were logged as ordinary costs before the
+-- list had a word for an implement. Correcting them used to be refused
+-- outright: the manager was told to delete the entry and log it again, which
+-- takes the entry's history with it.
+
+do $$
+declare cost uuid := 'cccccccc-0000-4000-8000-00000000c001';
+  asset uuid; n int;
+begin
+  perform set_config('request.jwt.claims', '{"email":"owner@example.com"}', true);
+
+  insert into expenses (id, date, category, activity, activity_other_note,
+                        attribution, amount_centavos, note)
+  values (cost, current_date, 'Miscellaneous', 'other', 'Chainsaw',
+          'direct', 240000, 'Chainsaw');
+  insert into expense_allocations (expense_id, plot_id, cycle_id, amount_centavos)
+  select cost, plot3, null, 240000 from ids;
+  set constraints all immediate;
+
+  -- The move is three writes — an asset appears, the entry changes, the plot
+  -- lines go — and the entry is momentarily a capital row that still names a
+  -- plot. That is what the deferred trigger is for, so defer it as the app
+  -- does and check once the whole move is done.
+  set constraints all deferred;
+  perform update_expense(jsonb_build_object(
+    'id', cost::text, 'date', current_date::text, 'category', 'Machines',
+    'activity', 'tools_equipment', 'attribution', 'capital',
+    'amount_centavos', 240000, 'note', 'Chainsaw',
+    'new_capital_asset', jsonb_build_object('name', 'Chainsaw', 'useful_life_months', 60),
+    'allocations', '[]'::jsonb));
+  set constraints all immediate;
+
+  select capital_asset_id into asset from expenses where id = cost;
+  if asset is null then
+    raise exception 'TEST FAILED: the chainsaw did not reach the register';
+  end if;
+  if not exists (
+    select 1 from capital_assets
+     where id = asset and name = 'Chainsaw' and cost_centavos = 240000
+  ) then
+    raise exception 'TEST FAILED: the asset does not match the purchase';
+  end if;
+  raise notice 'ok  an ordinary cost can be corrected into equipment';
+
+  select count(*) into n from expense_allocations where expense_id = cost;
+  if n <> 0 then
+    raise exception 'TEST FAILED: % plot allocations survived the move', n;
+  end if;
+  raise notice 'ok  the cost leaves the plot it was charged to';
+end $$;
+
+-- And back out again, for the one that was never equipment at all. The asset
+-- goes with it: an empty register entry is a thing the farm does not have.
+do $$
+declare cost uuid := 'cccccccc-0000-4000-8000-00000000c001';
+  asset uuid; n int;
+begin
+  select capital_asset_id into asset from expenses where id = cost;
+
+  set constraints all deferred;
+  perform update_expense(jsonb_build_object(
+    'id', cost::text, 'date', current_date::text, 'category', 'Machines',
+    'activity', 'tools_equipment', 'attribution', 'farm_wide',
+    'farm_wide_reason', 'general', 'amount_centavos', 240000,
+    'allocations', '[]'::jsonb));
+  set constraints all immediate;
+
+  if (select capital_asset_id from expenses where id = cost) is not null then
+    raise exception 'TEST FAILED: the cost still points at an asset';
+  end if;
+  select count(*) into n from capital_assets where id = asset;
+  if n <> 0 then
+    raise exception 'TEST FAILED: the asset was left in the register';
+  end if;
+  raise notice 'ok  equipment can be corrected back into an ordinary cost';
+end $$;
+
+-- Nothing nameless goes in the register: it is read as a list of what the farm
+-- owns, and "(no name)" is not a thing anybody can find in the shed.
+select assert_rejects($$
+  select update_expense(jsonb_build_object(
+    'id', 'cccccccc-0000-4000-8000-00000000c001', 'date', current_date::text,
+    'category', 'Machines', 'activity', 'tools_equipment',
+    'attribution', 'capital', 'amount_centavos', 240000,
+    'allocations', '[]'::jsonb)) $$,
+  'equipment with no name is refused');
+
 rollback;

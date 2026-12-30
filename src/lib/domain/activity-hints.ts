@@ -93,6 +93,17 @@ const SYNONYMS: Record<string, string[]> = {
   tractor_hire: [
     "tractor", "rental", "rent ", "rented", "hire", "hired", "upa", "arkila",
   ],
+  /*
+   * The implements, by their own names. 0034 gave them an activity because
+   * about PHP 16,000 of them had gone to "Other" — and then nothing on the
+   * tidy-up screen could find it, because "Tools and equipment" is not what
+   * anybody writes down. They write "Chainsaw".
+   */
+  tools_equipment: [
+    "chainsaw", "chain saw", "sprayer", "knapsack", "sprayer pump", "hose",
+    "weighing scale", "scale", "hoe", "garden hoe", "bolo", "shovel", "pala",
+    "rake", "wheelbarrow", "kariton", "tools", "equipment", "implement",
+  ],
   soil_test: ["soil test", "soil sample"],
   plant_count: ["plant count", "counting"],
   weight_survey: ["weight survey", "weighing", "weigh"],
