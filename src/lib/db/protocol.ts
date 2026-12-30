@@ -255,11 +255,10 @@ export async function loadStock(): Promise<{
     // BOUGHT; stock already in the shed under a retired type must still be
     // usable, or the last sacks of it could never be drawn down (0038).
     supabase.from("input_types").select("*"),
-    supabase
-      .from("input_purchases")
-      .select("id, input_type, date, quantity, unit_cost_centavos")
-      // Voided lots are repeats of another lot (0043): never drawable.
-      .is("voided_at", null),
+    // Every column, and the voided ones dropped below rather than by the
+    // database: a deploy can land before the migration that adds `voided_at`,
+    // and a filter on a column that is not there yet fails the whole read.
+    supabase.from("input_purchases").select("*"),
     supabase.from("input_draws").select("purchase_id, quantity"),
   ]);
   if (types.error !== null || purchases.error !== null) {
@@ -289,6 +288,9 @@ export async function loadStock(): Promise<{
       ]),
     ),
     lots: (purchases.data ?? []).flatMap((p: Record<string, unknown>) => {
+      // A lot that was entered twice is a repeat of another (0043), so it is
+      // not stock and must never be drawn from.
+      if (p.voided_at != null) return [];
       const id = String(p.id);
       const remaining =
         Math.round((Number(p.quantity) - (drawnByPurchase.get(id) ?? 0)) * 1000) / 1000;

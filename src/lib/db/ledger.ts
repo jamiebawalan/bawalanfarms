@@ -29,9 +29,17 @@ export async function loadLedger(): Promise<Ledger> {
     // report in this app it is simply not there.
     supabase.from("expenses").select("*").is("voided_at", null),
     supabase.from("expense_allocations").select("*"),
-    // A lot entered twice is not stock (0043), the way a voided cost is not
-    // a cost. The row stays in the database; it leaves every figure.
-    supabase.from("input_purchases").select("*").is("voided_at", null),
+    /*
+     * Voided lots are dropped below, in JavaScript, rather than by asking the
+     * database for `voided_at is null`.
+     *
+     * A deploy reaches the farm before anybody runs the migration behind it,
+     * and a filter on a column that is not there yet is not a thin feature —
+     * it is an error on the one query every screen waits for. Reading the
+     * column off the row instead means the worst an unmigrated database can
+     * do is show the lots it already shows.
+     */
+    supabase.from("input_purchases").select("*"),
     supabase.from("input_draws").select("*"),
     supabase.from("input_types").select("*").order("label"),
     supabase.from("harvests").select("*"),
@@ -155,13 +163,17 @@ export async function loadLedger(): Promise<Ledger> {
         subPlotId: a.sub_plot_id ?? null,
         amountCentavos: Number(a.amount_centavos),
       })),
-    purchases: rows<any>(purchases, "input purchases").map((p) => ({
-      id: p.id, date: p.date, inputType: p.input_type,
-      inputTypeLabel: inputTypeLabel.get(p.input_type) ?? p.input_type,
-      quantity: Number(p.quantity),
-      unit: p.unit, unitCostCentavos: Number(p.unit_cost_centavos),
-      totalCentavos: Number(p.total_centavos), supplier: p.supplier,
-    })),
+    // A lot entered twice is not stock (0043), the way a voided cost is not a
+    // cost. The row stays in the database; it leaves every figure.
+    purchases: rows<any>(purchases, "input purchases")
+      .filter((p) => p.voided_at == null)
+      .map((p) => ({
+        id: p.id, date: p.date, inputType: p.input_type,
+        inputTypeLabel: inputTypeLabel.get(p.input_type) ?? p.input_type,
+        quantity: Number(p.quantity),
+        unit: p.unit, unitCostCentavos: Number(p.unit_cost_centavos),
+        totalCentavos: Number(p.total_centavos), supplier: p.supplier,
+      })),
     draws: rows<any>(draws, "input draws").map((d) => ({
       id: d.id, purchaseId: d.purchase_id, cycleId: d.cycle_id, date: d.date,
       reason: d.reason === "sold" ? ("sold" as const) : ("applied" as const),

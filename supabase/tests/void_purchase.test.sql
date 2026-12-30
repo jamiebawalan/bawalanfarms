@@ -115,3 +115,98 @@ begin
 end $$;
 
 rollback;
+
+-- ---------------------------------------------------------------------------
+-- A repeated lot that has since been drawn from
+-- ---------------------------------------------------------------------------
+-- The shape that stopped the first run. Since Use inputs started drawing
+-- oldest-first, a second copy of a repeated purchase can have real draws
+-- against it. 0044 must take off what it safely can, leave that one standing,
+-- and above all not raise — a correction to a few rows taking the schema down
+-- with it is what made the first attempt expensive.
+
+begin;
+
+insert into crop_cycles (id, plot_id, crop, status, date_started)
+select 'c0000000-0000-0000-0000-00000000000b', id, 'pineapple', 'growing',
+       date '2026-01-10'
+from plots where code = '2';
+
+insert into input_purchases
+  (id, date, input_type, quantity, unit, unit_cost_centavos, total_centavos)
+values
+  ('b1000000-0000-0000-0000-000000000001', date '2026-11-05', 'urea',
+   250, 'kg', 4400, 1100000),
+  ('b1000000-0000-0000-0000-000000000002', date '2026-11-05', 'urea',
+   250, 'kg', 4400, 1100000),
+  ('b1000000-0000-0000-0000-000000000003', date '2026-11-05', 'urea',
+   250, 'kg', 4400, 1100000);
+
+insert into input_draws (purchase_id, cycle_id, date, quantity, reason)
+values
+  ('b1000000-0000-0000-0000-000000000001',
+   'c0000000-0000-0000-0000-00000000000b', date '2026-11-06', 200, 'applied'),
+  ('b1000000-0000-0000-0000-000000000002',
+   'c0000000-0000-0000-0000-00000000000b', date '2026-12-20', 27, 'applied');
+
+do $$
+declare
+  repeat_lot record;
+  voided     int := 0;
+  held_back  text[] := '{}';
+  still_live int;
+begin
+  for repeat_lot in
+    select p.id,
+           p.date,
+           row_number() over (
+             partition by p.input_type, p.date, p.quantity, p.unit_cost_centavos
+             order by
+               coalesce((select sum(d.quantity) from input_draws d
+                         where d.purchase_id = p.id), 0) desc,
+               (p.supplier is not null) desc,
+               p.created_at,
+               p.id
+           ) as copy,
+           coalesce((select sum(d.quantity) from input_draws d
+                     where d.purchase_id = p.id), 0) as drawn
+    from input_purchases p
+    where p.input_type = 'urea'
+      and p.date = date '2026-11-05'
+      and p.quantity = 250
+      and p.voided_at is null
+    order by copy
+  loop
+    if repeat_lot.copy = 1 then continue; end if;
+    if repeat_lot.drawn > 0 then
+      held_back := held_back || repeat_lot.id::text;
+      continue;
+    end if;
+    update input_purchases
+    set voided_at = now(), void_reason = 'Entered twice.'
+    where id = repeat_lot.id;
+    voided := voided + 1;
+  end loop;
+
+  if voided <> 1 then
+    raise exception 'TEST FAILED: expected 1 lot voided, got %', voided;
+  end if;
+  raise notice 'ok  the repeat nothing was drawn from still comes off';
+
+  if array_length(held_back, 1) <> 1 then
+    raise exception 'TEST FAILED: expected 1 lot held back, got %',
+      coalesce(array_length(held_back, 1), 0);
+  end if;
+  raise notice 'ok  the repeat that has been drawn from is left standing, not forced';
+
+  -- The one with the most drawn from it is the one kept, so no recorded use
+  -- is ever orphaned by this.
+  select count(*) into still_live from input_purchases
+  where id = 'b1000000-0000-0000-0000-000000000001' and voided_at is null;
+  if still_live <> 1 then
+    raise exception 'TEST FAILED: the lot with the most drawn from it was voided';
+  end if;
+  raise notice 'ok  the lot with the most drawn from it is the one kept';
+end $$;
+
+rollback;
