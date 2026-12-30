@@ -1,4 +1,5 @@
 import { formatPeso } from "./money";
+import { cycleIsLiveOn } from "./allocation";
 import type { ISODate, Ledger } from "./types";
 
 /**
@@ -105,6 +106,13 @@ function bandForInputCategory(category: "care" | "protection" | "forcing"): Band
 export type WorkEntry = {
   /** Where it came from, so the modal can say how the farm knows. */
   kind: "labour" | "stock" | "round";
+  /**
+   * The cycle this record actually landed on, where the record names one.
+   * The modal's plot link follows this rather than guessing from the date:
+   * a plot that has been replanted has more than one cycle whose start is
+   * behind any given day, and guessing picked the wrong one.
+   */
+  cycleId: string | null;
   band: Band;
   what: string;
   /** What came out of the shed for it, where anything did. */
@@ -161,6 +169,40 @@ const MONTH_NAMES = [
  * reveals the earlier ones a tap at a time, so a consultant asking when a
  * plot was last forced can walk back to the month it happened in.
  */
+/**
+ * Which cycle a plot's row on a day belongs to.
+ *
+ * The records themselves know: a draw, a protocol round and an expense
+ * allocation each carry the cycle they were written against, and the forms
+ * that write them only ever offer a cycle that is open. So the entries are
+ * the first answer, and the only one that can be checked.
+ *
+ * Only where nothing on the day names a cycle — an older allocation saved
+ * before the column was filled in — does the plot's own history have to be
+ * read, and then it is read as history: the cycle that was actually live on
+ * that date, newest first. The old code took the first cycle in the ledger
+ * whose start was on or before the date, which on a replanted plot is
+ * usually a cycle that had already been closed and harvested.
+ */
+function cycleForDay(
+  ledger: Ledger,
+  plotId: string,
+  date: ISODate,
+  entries: WorkEntry[],
+): string | null {
+  const named = entries.find((e) => e.cycleId !== null)?.cycleId;
+  if (named != null) return named;
+  return (
+    ledger.cycles
+      .filter((c) => c.plotId === plotId && cycleIsLiveOn(c, date))
+      .sort((a, b) =>
+        (b.dateStarted ?? b.datePlanted ?? "").localeCompare(
+          a.dateStarted ?? a.datePlanted ?? "",
+        ),
+      )[0]?.id ?? null
+  );
+}
+
 export function buildCalendar(
   ledger: Ledger,
   rounds: CompletedRound[],
@@ -187,12 +229,15 @@ export function buildCalendar(
 
   // 1. Labour and anything else paid for in cash. The ultimate trace that
   //    work happened: somebody was paid to do it on a day.
-  const shares = new Map<string, { plotId: string; amountCentavos: number }[]>();
+  const shares = new Map<
+    string,
+    { plotId: string; cycleId: string | null; amountCentavos: number }[]
+  >();
   for (const a of ledger.allocations) {
     if (a.plotId === null) continue;
     shares.set(a.expenseId, [
       ...(shares.get(a.expenseId) ?? []),
-      { plotId: a.plotId, amountCentavos: a.amountCentavos },
+      { plotId: a.plotId, cycleId: a.cycleId ?? null, amountCentavos: a.amountCentavos },
     ]);
   }
   for (const e of ledger.expenses) {
@@ -203,6 +248,7 @@ export function buildCalendar(
     for (const share of onPlots) {
       add(e.date, share.plotId, {
         kind: "labour",
+        cycleId: share.cycleId,
         band,
         what,
         detail: null,
@@ -229,6 +275,7 @@ export function buildCalendar(
     if (plotId === null) continue;
     add(round.doneOn, plotId, {
       kind: "round",
+      cycleId: round.cycleId,
       band: bandFor(round.activityCode),
       what: round.blockName === null ? round.title : `${round.title} · ${round.blockName}`,
       detail: (stockByRound.get(round.id) ?? []).join(", ") || null,
@@ -255,6 +302,7 @@ export function buildCalendar(
       : Math.round(purchase.unitCostCentavos * d.quantity);
     add(d.date, plotId, {
       kind: "stock",
+      cycleId: d.cycleId,
       band: bandForInputCategory(category),
       what: `Used ${purchase?.inputTypeLabel ?? "stock"}`,
       detail: `${d.quantity} ${purchase?.unit ?? ""}`.trim(),
@@ -265,15 +313,13 @@ export function buildCalendar(
   }
 
   const built = new Map<string, Day>();
+
   for (const [date, byPlot] of days) {
     const plots: DayPlot[] = [...byPlot.entries()]
       .map(([plotId, entries]) => ({
         plotId,
         plotLabel: plotById.get(plotId)?.label ?? "Unknown plot",
-        cycleId:
-          ledger.cycles.find(
-            (c) => c.plotId === plotId && c.dateStarted !== null && c.dateStarted <= date,
-          )?.id ?? null,
+        cycleId: cycleForDay(ledger, plotId, date as ISODate, entries),
         entries: entries.sort(
           (a, b) => (BAND_ORDER.get(a.band) ?? 9) - (BAND_ORDER.get(b.band) ?? 9),
         ),

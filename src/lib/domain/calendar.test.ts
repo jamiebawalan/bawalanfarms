@@ -262,3 +262,69 @@ describe("how far back there is anything to show", () => {
     expect(monthsOfWork(bare, [], "2024-03-20")).toBe(1);
   });
 });
+
+describe("the plot link in a day, on a plot that has been replanted", () => {
+  /**
+   * Plot 6, 29 December 2026: five inputs recorded against the open cycle,
+   * and the modal's "PLOT 6" link opened the cycle that was closed in May.
+   * Nothing was mis-recorded — the link was computed from the date alone.
+   */
+  const replanted = () => {
+    const L = makeLedger();
+    // The old cycle sits first in the ledger, the way a plot's history does.
+    L.cycles = [
+      {
+        id: "c0", plotId: "p1", crop: "pineapple", status: "closed",
+        dateStarted: "2023-01-01", datePlanted: "2023-02-01", dateClosed: "2024-02-28",
+        kasamaSharePct: null, targetForcingDate: null, targetHarvestDate: null,
+      },
+      ...L.cycles,
+    ];
+    return L;
+  };
+
+  const plotRow = (L: ReturnType<typeof makeLedger>, date: string) =>
+    findDay(buildCalendar(L, [], "2024-03-20"), date)!.plots.find((p) => p.plotId === "p1")!;
+
+  it("links to the cycle the stock was actually drawn against", () => {
+    expect(plotRow(replanted(), "2024-03-10").cycleId).toBe("c1");
+  });
+
+  it("links to the cycle the day's labour was allocated to", () => {
+    const L = replanted();
+    L.draws = [];
+    expect(plotRow(L, "2024-03-01").cycleId).toBe("c1");
+  });
+
+  it("links to the cycle a protocol round was answered on", () => {
+    const L = replanted();
+    L.draws = [];
+    L.expenses = [];
+    L.allocations = [];
+    const round: CompletedRound = {
+      id: "r9", cycleId: "c1", activityCode: "forcing",
+      title: "Force the plot", blockName: null,
+      doneOn: "2024-03-11", note: null,
+    };
+    const day = findDay(buildCalendar(L, [round], "2024-03-20"), "2024-03-11")!;
+    expect(day.plots.find((p) => p.plotId === "p1")!.cycleId).toBe("c1");
+  });
+
+  it("falls back to the cycle that was live that day, not the first one found", () => {
+    // An older allocation saved before the cycle column was filled in.
+    const L = replanted();
+    L.draws = [];
+    for (const a of L.allocations) if (a.plotId === "p1") a.cycleId = null;
+    expect(plotRow(L, "2024-03-01").cycleId).toBe("c1");
+  });
+
+  it("still reaches the closed cycle for a day inside its own run", () => {
+    // History must keep working: a day in 2023 belongs to the old cycle.
+    const L = replanted();
+    L.draws = [
+      { id: "d9", purchaseId: "buy1", cycleId: "c0", reason: "applied", date: "2023-08-10", quantity: 5 },
+    ];
+    const day = findDay(buildCalendar(L, [], "2023-08-20"), "2023-08-10")!;
+    expect(day.plots.find((p) => p.plotId === "p1")!.cycleId).toBe("c0");
+  });
+});
