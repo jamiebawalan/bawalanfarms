@@ -158,6 +158,33 @@ describe("a whole-farm cost, corrected", () => {
   });
 });
 
+describe("the kind of money, corrected", () => {
+  /*
+   * The disk plow: a hired tractor logged as labour. The category chips open
+   * already showing on a correction, because a saved entry's category is a
+   * decision somebody took and the point of this screen is to retake it.
+   */
+  it("opens with every category a tap away", () => {
+    const html = render();
+    for (const c of [
+      "Labor", "Farm Inputs", "Farm Transport", "Selling Transport",
+      "Machines", "Miscellaneous",
+    ]) {
+      expect(html).toContain(c);
+    }
+  });
+
+  it("shows the saved category as the chosen one, not the activity's default", () => {
+    // Deweed defaults to Labor; this entry was saved as Machines, and it is
+    // Machines the form must open on.
+    const html = render({ category: "Machines" });
+    const pressed = [...html.matchAll(/aria-pressed="true"[^>]*>([^<]*)</g)]
+      .map((m) => m[1]);
+    expect(pressed).toContain("Machines");
+    expect(pressed).not.toContain("Labor");
+  });
+});
+
 describe("an equipment purchase, corrected", () => {
   it("opens on the asset it created, so its price can be fixed in one place", () => {
     const html = render({
