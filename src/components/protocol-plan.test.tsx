@@ -58,6 +58,15 @@ describe("what the protocol says, on screen", () => {
     expect(html).not.toContain("Plan to do it");
   });
 
+  it("drops its own box when it is folded into a bigger section", () => {
+    const props = { suggestions: [suggestion({ code: "foliar_5" })] };
+    expect(render(props)).toContain("<h2");
+    const folded = render({ ...props, bare: true });
+    expect(folded).not.toContain("<h2");
+    // The heading is still there, one level down.
+    expect(folded).toContain("What the protocol says");
+  });
+
   it("shows the protocol's month and how the block sits against it", () => {
     const html = render({
       suggestions: [suggestion({ code: "foliar_5", title: "Foliar feed", mapMonth: 5 })],

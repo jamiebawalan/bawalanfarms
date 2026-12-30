@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AmountInput, Button, Card, Chip, ChipGroup, Empty, Field, Input, Note,
+  AmountInput, Button, Chip, ChipGroup, Empty, Field, Input, Note, Panel,
 } from "./ui";
 import { newId, send } from "@/lib/queue";
 import { addDays, formatDateShort, todayISO } from "@/lib/domain/dates";
@@ -102,6 +102,7 @@ export function ProtocolPlan({
   closed,
   loaded,
   shed = [],
+  bare = false,
 }: {
   cycleId: string;
   subPlotId: string | null;
@@ -113,6 +114,8 @@ export function ProtocolPlan({
   loaded: boolean;
   /** What is in the shed, so the card can work out the sacks itself. */
   shed?: readonly StockLot[];
+  /** Folded into a bigger section: the contents without a box of their own. */
+  bare?: boolean;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
@@ -131,11 +134,11 @@ export function ProtocolPlan({
 
   if (!loaded) {
     return (
-      <Card title="What the protocol says">
+      <Panel title="What the protocol says" bare={bare}>
         <Note tone="warn">
           The protocol is not loaded on this farm yet.
         </Note>
-      </Card>
+      </Panel>
     );
   }
 
@@ -208,14 +211,14 @@ export function ProtocolPlan({
 
   if (mapMonth === null) {
     return (
-      <Card title={blockName ?? "What the protocol says"}>
+      <Panel title={blockName ?? "What the protocol says"} bare={bare}>
         {error === null ? null : <Note tone="danger">{error}</Note>}
         <p className="mb-3 text-ink-soft">
           Set this {blockName === null ? "plot" : "block"}&rsquo;s growth stage and the
           protocol can say what is due.
         </p>
         {stageField}
-      </Card>
+      </Panel>
     );
   }
 
@@ -290,7 +293,8 @@ export function ProtocolPlan({
   const stageLabel = `Month ${round1(mapMonth)}`;
 
   return (
-    <Card
+    <Panel
+      bare={bare}
       title={blockName ?? "What the protocol says"}
       action={
         <button
@@ -591,7 +595,7 @@ export function ProtocolPlan({
           )}
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }
 

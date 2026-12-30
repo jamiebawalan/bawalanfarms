@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Card, Empty, Note } from "./ui";
+import { Button, Empty, Note, Panel } from "./ui";
 import { newId } from "@/lib/queue";
 import { formatDateShort } from "@/lib/domain/dates";
 
@@ -28,9 +28,12 @@ export type Suggestion = {
 export function Suggestions({
   cycleId,
   plotId,
+  bare = false,
 }: {
   cycleId: string;
   plotId: string;
+  /** Folded into a bigger section: the contents without a box of their own. */
+  bare?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -91,7 +94,8 @@ export function Suggestions({
   }
 
   return (
-    <Card
+    <Panel
+      bare={bare}
       title="Ask Claude"
       action={
         <Button variant="secondary" disabled={busy} onClick={ask}>
@@ -148,7 +152,7 @@ export function Suggestions({
           </pre>
         </details>
       ) : null}
-    </Card>
+    </Panel>
   );
 }
 
