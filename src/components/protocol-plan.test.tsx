@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import {
+  amountKey, collectDraws,
   DrawConfirm, ProtocolPlan, type DrawLineView, type PlanAnswered, type PlanSuggestion,
   type TankPlanView,
 } from "./protocol-plan";
@@ -337,3 +338,44 @@ describe("the stock confirmation itself", () => {
     expect(html).toContain("sack from 05 Jun");
   });
 });
+
+describe("what a round takes out of the shed", () => {
+  const lines = [
+    {
+      materialName: "Urea (46-0-0)",
+      unit: "kg",
+      wanted: "20 kg",
+      shortfall: 0,
+      untracked: false,
+      draws: [{ purchaseId: "lot-a", lotDate: "2026-11-05", quantity: 20 }],
+    },
+    {
+      materialName: "Urea foliar",
+      unit: "kg",
+      wanted: "5 kg",
+      shortfall: 0,
+      untracked: false,
+      draws: [{ purchaseId: "lot-a", lotDate: "2026-11-05", quantity: 5 }],
+    },
+  ];
+
+  it("gives two lines off one lot a box each", () => {
+    // Keyed on the lot alone, both lines read the same box and both submitted
+    // its figure, so a round took more out of the shed than it asked for.
+    const drawn = collectDraws(lines, {
+      [amountKey("Urea (46-0-0)", "lot-a")]: "18",
+      [amountKey("Urea foliar", "lot-a")]: "5",
+    });
+    expect(drawn.map((d) => d.quantity)).toEqual([18, 5]);
+  });
+
+  it("falls back to the proposed amount for a box left alone", () => {
+    const drawn = collectDraws(lines, {});
+    expect(drawn.map((d) => d.quantity)).toEqual([20, 5]);
+  });
+
+  it("drops a line zeroed out", () => {
+    const drawn = collectDraws(lines, { [amountKey("Urea foliar", "lot-a")]: "0" });
+    expect(drawn.map((d) => d.quantity)).toEqual([20]);
+  });
+})

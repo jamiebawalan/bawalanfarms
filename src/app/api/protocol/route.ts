@@ -144,7 +144,41 @@ export async function POST(request: Request) {
    */
   const planId = saved?.[0]?.id as string | undefined;
   let drawError: string | null = null;
-  if (answer.state === "done" && answer.draws !== undefined && answer.draws.length > 0) {
+  let alreadyDrawn = false;
+
+  /*
+   * Has this round already taken its stock?
+   *
+   * The completion above is an upsert, so answering a round twice overwrites
+   * the first answer and the screen looks the same either way. The draws were
+   * not: every line carried an id minted at the moment of submitting, so a
+   * second tap — a save that looked like it did nothing, a plot opened again
+   * on another phone — wrote a whole second set and took the round out of the
+   * shed twice, invisibly. That is how a shed of urea came to read 95 kg
+   * short of what was standing in it.
+   *
+   * The id guard above only ever covered the offline queue, which replays a
+   * body whose ids were already made. This covers the hand.
+   *
+   * Skipped rather than replaced: the first set is what was written while the
+   * work was fresh, and a round's stock is drawn once. If the amounts need
+   * correcting, each draw can be taken back on the plot's own page.
+   */
+  if (answer.state === "done" && planId !== undefined) {
+    const { data: priorDraws } = await supabase
+      .from("input_draws")
+      .select("id")
+      .eq("protocol_plan_id", planId)
+      .limit(1);
+    alreadyDrawn = (priorDraws?.length ?? 0) > 0;
+  }
+
+  if (
+    answer.state === "done" &&
+    answer.draws !== undefined &&
+    answer.draws.length > 0 &&
+    !alreadyDrawn
+  ) {
     const { error: drawFailed } = await supabase.from("input_draws").insert(
       answer.draws.map((d) => ({
         id: d.id,
@@ -168,7 +202,7 @@ export async function POST(request: Request) {
   }
 
   const closed = await closeEarlierRounds(answer);
-  return NextResponse.json({ ok: true, superseded: closed, drawError });
+  return NextResponse.json({ ok: true, superseded: closed, drawError, alreadyDrawn });
 }
 
 /**
