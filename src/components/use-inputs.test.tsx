@@ -47,3 +47,32 @@ describe("recording inputs used on a plot", () => {
     expect(render()).toContain("Inputs used here");
   });
 });
+
+describe("putting back something written down twice", () => {
+  const RECENT = [
+    {
+      id: "d1",
+      date: "2026-12-21",
+      label: "Urea (46-0-0)",
+      quantity: 55.9,
+      unit: "kg",
+      costCentavos: 245_960,
+    },
+  ];
+
+  it("shows what has already come out of the shed onto this plot", () => {
+    const html = renderToStaticMarkup(
+      <UseInputs cycleId="c1" items={ITEMS} stock={STOCK} closed={false} recent={RECENT} />,
+    );
+    expect(html).toContain("Already used here");
+    expect(html).toContain("55.9 kg");
+    expect(html).toContain("Written down twice?");
+  });
+
+  it("says nothing where nothing has been used here yet", () => {
+    const html = renderToStaticMarkup(
+      <UseInputs cycleId="c1" items={ITEMS} stock={STOCK} closed={false} />,
+    );
+    expect(html).not.toContain("Already used here");
+  });
+})

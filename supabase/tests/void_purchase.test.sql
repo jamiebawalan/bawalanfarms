@@ -115,3 +115,186 @@ begin
 end $$;
 
 rollback;
+
+-- ---------------------------------------------------------------------------
+-- A repeated lot that has since been drawn from
+-- ---------------------------------------------------------------------------
+-- The shape that stopped the first run. Since Use inputs started drawing
+-- oldest-first, a second copy of a repeated purchase can have real draws
+-- against it. Any correction written against these rules must take off what
+-- it safely can, leave that one standing, and above all not raise — a
+-- correction to a few rows taking the schema down with it is what made the
+-- first attempt expensive.
+
+begin;
+
+insert into crop_cycles (id, plot_id, crop, status, date_started)
+select 'c0000000-0000-0000-0000-00000000000b', id, 'pineapple', 'growing',
+       date '2026-01-10'
+from plots where code = '2';
+
+insert into input_purchases
+  (id, date, input_type, quantity, unit, unit_cost_centavos, total_centavos)
+values
+  ('b1000000-0000-0000-0000-000000000001', date '2026-11-05', 'urea',
+   250, 'kg', 4400, 1100000),
+  ('b1000000-0000-0000-0000-000000000002', date '2026-11-05', 'urea',
+   250, 'kg', 4400, 1100000),
+  ('b1000000-0000-0000-0000-000000000003', date '2026-11-05', 'urea',
+   250, 'kg', 4400, 1100000);
+
+insert into input_draws (purchase_id, cycle_id, date, quantity, reason)
+values
+  ('b1000000-0000-0000-0000-000000000001',
+   'c0000000-0000-0000-0000-00000000000b', date '2026-11-06', 200, 'applied'),
+  ('b1000000-0000-0000-0000-000000000002',
+   'c0000000-0000-0000-0000-00000000000b', date '2026-12-20', 27, 'applied');
+
+do $$
+declare
+  repeat_lot record;
+  voided     int := 0;
+  held_back  text[] := '{}';
+  still_live int;
+begin
+  for repeat_lot in
+    select p.id,
+           p.date,
+           row_number() over (
+             partition by p.input_type, p.date, p.quantity, p.unit_cost_centavos
+             order by
+               coalesce((select sum(d.quantity) from input_draws d
+                         where d.purchase_id = p.id), 0) desc,
+               (p.supplier is not null) desc,
+               p.created_at,
+               p.id
+           ) as copy,
+           coalesce((select sum(d.quantity) from input_draws d
+                     where d.purchase_id = p.id), 0) as drawn
+    from input_purchases p
+    where p.input_type = 'urea'
+      and p.date = date '2026-11-05'
+      and p.quantity = 250
+      and p.voided_at is null
+    order by copy
+  loop
+    if repeat_lot.copy = 1 then continue; end if;
+    if repeat_lot.drawn > 0 then
+      held_back := held_back || repeat_lot.id::text;
+      continue;
+    end if;
+    update input_purchases
+    set voided_at = now(), void_reason = 'Entered twice.'
+    where id = repeat_lot.id;
+    voided := voided + 1;
+  end loop;
+
+  if voided <> 1 then
+    raise exception 'TEST FAILED: expected 1 lot voided, got %', voided;
+  end if;
+  raise notice 'ok  the repeat nothing was drawn from still comes off';
+
+  if array_length(held_back, 1) <> 1 then
+    raise exception 'TEST FAILED: expected 1 lot held back, got %',
+      coalesce(array_length(held_back, 1), 0);
+  end if;
+  raise notice 'ok  the repeat that has been drawn from is left standing, not forced';
+
+  -- The one with the most drawn from it is the one kept, so no recorded use
+  -- is ever orphaned by this.
+  select count(*) into still_live from input_purchases
+  where id = 'b1000000-0000-0000-0000-000000000001' and voided_at is null;
+  if still_live <> 1 then
+    raise exception 'TEST FAILED: the lot with the most drawn from it was voided';
+  end if;
+  raise notice 'ok  the lot with the most drawn from it is the one kept';
+end $$;
+
+rollback;
+
+-- ---------------------------------------------------------------------------
+-- Taking a draw back
+-- ---------------------------------------------------------------------------
+-- A round written down twice has to be correctable, and correcting it has to
+-- put the stock back: otherwise the lot stays full in the eyes of the rule
+-- that stops it going negative, and the next real draw is refused.
+
+begin;
+
+-- The balance rule is a deferred constraint trigger, so inside one
+-- transaction it would not fire until commit. These checks are about the
+-- moment of the insert, so it is made immediate here.
+set constraints all immediate;
+
+insert into crop_cycles (id, plot_id, crop, status, date_started)
+select 'c0000000-0000-0000-0000-00000000000c', id, 'pineapple', 'growing',
+       date '2026-01-10'
+from plots where code = '3';
+
+insert into input_purchases
+  (id, date, input_type, quantity, unit, unit_cost_centavos, total_centavos)
+values
+  ('b2000000-0000-0000-0000-000000000001', date '2026-11-05', 'urea',
+   100, 'kg', 4400, 440000);
+
+insert into input_draws (id, purchase_id, cycle_id, date, quantity, reason)
+values
+  ('d2000000-0000-0000-0000-000000000001',
+   'b2000000-0000-0000-0000-000000000001',
+   'c0000000-0000-0000-0000-00000000000c', date '2026-11-06', 100, 'applied');
+
+do $$
+declare drawn numeric;
+begin
+  begin
+    insert into input_draws (purchase_id, cycle_id, date, quantity, reason)
+    values ('b2000000-0000-0000-0000-000000000001',
+            'c0000000-0000-0000-0000-00000000000c', date '2026-11-07', 10, 'applied');
+    raise exception 'TEST FAILED: the lot gave out more than it held';
+  exception when others then
+    if sqlerrm like 'TEST FAILED%' then raise; end if;
+    raise notice 'ok  a full lot still refuses one more kilo';
+  end;
+
+  update input_draws
+  set voided_at = now(), void_reason = 'Written down twice.'
+  where id = 'd2000000-0000-0000-0000-000000000001';
+  raise notice 'ok  a draw can be taken back';
+
+  select coalesce(sum(quantity), 0) into drawn from input_draws
+  where purchase_id = 'b2000000-0000-0000-0000-000000000001' and voided_at is null;
+  if drawn <> 0 then
+    raise exception 'TEST FAILED: the voided draw still counts as drawn, got %', drawn;
+  end if;
+
+  insert into input_draws (purchase_id, cycle_id, date, quantity, reason)
+  values ('b2000000-0000-0000-0000-000000000001',
+          'c0000000-0000-0000-0000-00000000000c', date '2026-11-07', 100, 'applied');
+  raise notice 'ok  the stock it held is back in the shed';
+
+  -- And the lot itself: a draw that was taken back must not go on blocking
+  -- the correction of a lot that was entered twice.
+  update input_draws set voided_at = now(), void_reason = 'Written down twice.'
+  where purchase_id = 'b2000000-0000-0000-0000-000000000001';
+  update input_purchases set voided_at = now(), void_reason = 'Entered twice.'
+  where id = 'b2000000-0000-0000-0000-000000000001';
+  raise notice 'ok  a lot whose draws were all taken back can be voided too';
+
+  begin
+    update input_draws set voided_at = now()
+    where id = 'd2000000-0000-0000-0000-000000000001' and voided_at is null;
+    -- Already void above, so this changes nothing; prove the rule separately.
+    insert into input_draws (id, purchase_id, cycle_id, date, quantity, reason)
+    values ('d2000000-0000-0000-0000-000000000002',
+            'b2000000-0000-0000-0000-000000000001',
+            'c0000000-0000-0000-0000-00000000000c', date '2026-11-08', 1, 'applied');
+    update input_draws set voided_at = now()
+    where id = 'd2000000-0000-0000-0000-000000000002';
+    raise exception 'TEST FAILED: a take-back with no reason was allowed';
+  exception when others then
+    if sqlerrm like 'TEST FAILED%' then raise; end if;
+    raise notice 'ok  taking a draw back has to say why';
+  end;
+end $$;
+
+rollback;

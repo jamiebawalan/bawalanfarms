@@ -161,6 +161,32 @@ export default async function CyclePage({
       }),
     ...drawCosts,
   ]);
+  /*
+   * What has come out of the shed onto this plot lately, newest first.
+   *
+   * On the plot's own page because that is where somebody realises a round
+   * went down twice — he is looking at the work, not at the shed. Ten is
+   * enough to find this week's mistake and short enough not to become a
+   * second cost list.
+   */
+  const recentDraws = ledger.draws
+    .filter((d) => d.cycleId === id && d.reason === "applied")
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 10)
+    .flatMap((d) => {
+      const purchase = purchaseById.get(d.purchaseId);
+      return purchase === undefined
+        ? []
+        : [{
+            id: d.id,
+            date: d.date,
+            label: purchase.inputTypeLabel,
+            quantity: d.quantity,
+            unit: purchase.unit,
+            costCentavos: Math.round(purchase.unitCostCentavos * d.quantity),
+          }];
+    });
+
   const { photos, driveConnected } = await readPhotos(id);
   const protocol = await loadProtocol(id);
   const stock = await loadStock();
@@ -422,6 +448,7 @@ export default async function CyclePage({
         closed={pnl.isClosed}
         stock={stock.lots}
         items={shelfItems}
+        recent={recentDraws}
       />
 
       {protocolUnits.map((unit) => (
