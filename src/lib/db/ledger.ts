@@ -29,7 +29,9 @@ export async function loadLedger(): Promise<Ledger> {
     // report in this app it is simply not there.
     supabase.from("expenses").select("*").is("voided_at", null),
     supabase.from("expense_allocations").select("*"),
-    supabase.from("input_purchases").select("*"),
+    // A lot entered twice is not stock (0042), the way a voided cost is not
+    // a cost. The row stays in the database; it leaves every figure.
+    supabase.from("input_purchases").select("*").is("voided_at", null),
     supabase.from("input_draws").select("*"),
     supabase.from("input_types").select("*").order("label"),
     supabase.from("harvests").select("*"),

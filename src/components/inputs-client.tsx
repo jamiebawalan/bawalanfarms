@@ -591,3 +591,77 @@ export function PurchaseForm({
     </>
   );
 }
+
+/**
+ * Taking a lot back off the shed, when it was never bought.
+ *
+ * Offered only where it can be true: a lot nothing has been drawn from. One
+ * purchase written down twice is the farm's commonest stock mistake — six
+ * lots of urea, three of them repeats — and until this existed the only cure
+ * was an owner with a database console, which in practice meant the phantom
+ * sacks stayed on the books.
+ *
+ * Two taps, because it is not an undo: the second one says what it is.
+ */
+export function VoidLot({
+  id, label, date, quantity, unit,
+}: {
+  id: string;
+  label: string;
+  date: string;
+  quantity: number;
+  unit: string;
+}) {
+  const router = useRouter();
+  const [asking, setAsking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setSaving(true);
+    setError(null);
+    const result = await send({
+      id: newId(),
+      endpoint: "/api/inputs",
+      body: {
+        kind: "void",
+        id,
+        reason: "Entered twice. The shed was never given this.",
+      },
+      describe: `took ${quantity} ${unit} ${label} of ${formatDate(date)} off the shed`,
+    });
+    setSaving(false);
+    if (result.ok || result.queued) {
+      setAsking(false);
+      router.refresh();
+    } else {
+      setError(result.error);
+    }
+  }
+
+  if (!asking) {
+    return (
+      <Button variant="quiet" size="md" className="px-0" onClick={() => setAsking(true)}>
+        Entered twice?
+      </Button>
+    );
+  }
+
+  return (
+    <div>
+      <Note tone="warn">
+        Take this lot off the shed? Stock drops by {quantity} {unit}. Nothing
+        was ever drawn from it, so no plot&rsquo;s costs change.
+      </Note>
+      {error ? <Note tone="danger">{error}</Note> : null}
+      <div className="flex gap-3">
+        <Button size="md" disabled={saving} onClick={remove}>
+          {saving ? "Taking it off…" : "It was never bought"}
+        </Button>
+        <Button variant="quiet" size="md" disabled={saving} onClick={() => setAsking(false)}>
+          Keep it
+        </Button>
+      </div>
+    </div>
+  );
+}
