@@ -34,6 +34,55 @@ const Body = z.object({
   lines: z.array(Line).min(1).max(40),
 });
 
+/**
+ * Taking a draw back.
+ *
+ * The shed is written up in a field, on a phone, at the end of a long day, so
+ * the odd line is wrong: a round written down twice, the wrong plot tapped,
+ * an amount out by a decimal. Until this existed none of it could be undone —
+ * the protocol card's undo reaches only the draws it made itself — and the
+ * cure was an owner in the database console, which in practice meant the
+ * wrong figure stayed and quietly costed a plot for ever.
+ *
+ * Voided, not deleted: the stock goes back and the plot stops being charged,
+ * and the row stays to say so.
+ */
+const Void = z.object({
+  id: z.string().uuid(),
+  reason: z.string().min(3).max(200),
+});
+
+export async function PATCH(request: Request) {
+  const parsed = Void.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Say which draw, and why." }, { status: 400 });
+  }
+
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (auth.user === null) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  const { data, error } = await supabase
+    .from("input_draws")
+    .update({
+      voided_at: new Date().toISOString(),
+      voided_by: auth.user.email,
+      void_reason: parsed.data.reason,
+    })
+    .eq("id", parsed.data.id)
+    .is("voided_at", null)
+    .select("id");
+
+  if (error !== null) {
+    return NextResponse.json({ error: humanise(error.message) }, { status: 400 });
+  }
+  // Nothing updated means it was taken back already, which is where we wanted
+  // to be: a replayed write, not a failure.
+  return NextResponse.json({ ok: true, voided: (data ?? []).length });
+}
+
 export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -77,6 +126,9 @@ function isDuplicate(message: string): boolean {
  * two refusals this route can actually provoke.
  */
 function humanise(message: string): string {
+  if (/column .*voided_at/.test(message) || /voided_at.*does not exist/.test(message)) {
+    return "Taking a draw back is not in this database yet — run migration 0045.";
+  }
   if (/holds/.test(message) || /over$/.test(message)) {
     return "The shed does not have that much left. Nothing was taken out — check the amounts and try again.";
   }

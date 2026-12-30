@@ -35,13 +35,23 @@ const SHELVES: { key: ShelfItem["category"]; label: string }[] = [
  * It stays shut until tapped. An open form full of empty boxes on every plot
  * page would be noise on the screen he reads most.
  */
+export type RecentDraw = {
+  id: string;
+  date: string;
+  label: string;
+  quantity: number;
+  unit: string;
+  costCentavos: number;
+};
+
 export function UseInputs({
-  cycleId, items, stock, closed,
+  cycleId, items, stock, closed, recent = [],
 }: {
   cycleId: string;
   items: ShelfItem[];
   stock: StockLot[];
   closed: boolean;
+  recent?: RecentDraw[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -132,6 +142,7 @@ export function UseInputs({
         <Button className="w-full" onClick={() => { setSaved(null); setOpen(true); }}>
           Record inputs used
         </Button>
+        <RecentDraws rows={recent} />
       </Card>
     );
   }
@@ -241,5 +252,89 @@ export function UseInputs({
         </Button>
       </div>
     </Card>
+  );
+}
+
+/**
+ * What has already come out of the shed onto this plot, and the way back.
+ *
+ * Here rather than on the Stock screen because this is where somebody
+ * realises a round went down twice: he is reading the plot's work, not
+ * counting sacks. Taking one back puts the stock in the shed and takes the
+ * cost off the plot; the row stays in the books saying what happened to it.
+ */
+function RecentDraws({ rows }: { rows: RecentDraw[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <div className="mt-5">
+      <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-ink-soft">
+        Already used here
+      </h3>
+      <ul className="divide-y-2 divide-line">
+        {rows.map((row) => (
+          <li key={row.id} className="py-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-semibold">{row.label}</span>
+              <span className="tabular text-sm">
+                {row.quantity} {row.unit} · {formatPeso(row.costCentavos)}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-sm text-ink-soft">{formatDate(row.date)}</span>
+              <TakeBack row={row} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Two taps, because it is a correction and not an undo. */
+function TakeBack({ row }: { row: RecentDraw }) {
+  const router = useRouter();
+  const [asking, setAsking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function takeBack() {
+    setSaving(true);
+    setError(null);
+    const res = await fetch("/api/draws", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: row.id,
+        reason: "Written down twice. It never came out of the shed.",
+      }),
+    });
+    setSaving(false);
+    if (res.ok) {
+      setAsking(false);
+      router.refresh();
+      return;
+    }
+    const detail = await res.json().catch(() => ({ error: "Could not take it back" }));
+    setError(detail.error ?? "Could not take it back");
+  }
+
+  if (!asking) {
+    return (
+      <Button variant="quiet" size="md" className="px-0" onClick={() => setAsking(true)}>
+        Written down twice?
+      </Button>
+    );
+  }
+
+  return (
+    <div className="text-right">
+      {error ? <Note tone="danger">{error}</Note> : null}
+      <Button size="md" disabled={saving} onClick={takeBack}>
+        {saving ? "Putting it back…" : `Put ${row.quantity} ${row.unit} back`}
+      </Button>
+      <Button variant="quiet" size="md" disabled={saving} onClick={() => setAsking(false)}>
+        Keep it
+      </Button>
+    </div>
   );
 }

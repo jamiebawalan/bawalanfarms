@@ -259,7 +259,9 @@ export async function loadStock(): Promise<{
     // database: a deploy can land before the migration that adds `voided_at`,
     // and a filter on a column that is not there yet fails the whole read.
     supabase.from("input_purchases").select("*"),
-    supabase.from("input_draws").select("purchase_id, quantity"),
+    // Every column, so a draw that was taken back (0045) can be dropped here
+    // rather than by a filter on a column the database may not have yet.
+    supabase.from("input_draws").select("*"),
   ]);
   if (types.error !== null || purchases.error !== null) {
     return { lots: [], types: new Map() };
@@ -268,6 +270,7 @@ export async function loadStock(): Promise<{
   const drawnByPurchase = new Map<string, number>();
   for (const d of draws.data ?? []) {
     const row = d as Record<string, unknown>;
+    if (row.voided_at != null) continue;
     const id = String(row.purchase_id);
     drawnByPurchase.set(id, (drawnByPurchase.get(id) ?? 0) + Number(row.quantity));
   }

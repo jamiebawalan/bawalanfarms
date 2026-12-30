@@ -174,12 +174,17 @@ export async function loadLedger(): Promise<Ledger> {
         unit: p.unit, unitCostCentavos: Number(p.unit_cost_centavos),
         totalCentavos: Number(p.total_centavos), supplier: p.supplier,
       })),
-    draws: rows<any>(draws, "input draws").map((d) => ({
-      id: d.id, purchaseId: d.purchase_id, cycleId: d.cycle_id, date: d.date,
-      reason: d.reason === "sold" ? ("sold" as const) : ("applied" as const),
-      protocolPlanId: d.protocol_plan_id ?? null,
-      quantity: Number(d.quantity), doseNote: d.dose_note,
-    })),
+    // A draw that was taken back never left the shed (0045): it holds no
+    // stock and charges no plot, so it leaves every figure the way a voided
+    // cost does.
+    draws: rows<any>(draws, "input draws")
+      .filter((d) => d.voided_at == null)
+      .map((d) => ({
+        id: d.id, purchaseId: d.purchase_id, cycleId: d.cycle_id, date: d.date,
+        reason: d.reason === "sold" ? ("sold" as const) : ("applied" as const),
+        protocolPlanId: d.protocol_plan_id ?? null,
+        quantity: Number(d.quantity), doseNote: d.dose_note,
+      })),
     harvests: rows<any>(harvests, "harvests").map((h) => ({
       id: h.id, cycleId: h.cycle_id, date: h.date, note: h.note,
     })),
