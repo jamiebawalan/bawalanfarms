@@ -14,7 +14,8 @@ const ACTIVITIES: ActivityOption[] = [
 ];
 
 const item = (p: Partial<ReviewItem> & { key: string; text: string }): ReviewItem => ({
-  kind: "note", entries: 1, pesos: 1000, sampleNote: null, sampleDate: null, ...p,
+  kind: "note", entries: 1, pesos: 1000, sampleNote: null, sampleDate: null,
+  categories: ["Labor"], onlyId: null, ...p,
 });
 
 const render = (items: ReviewItem[]) =>
@@ -83,7 +84,8 @@ describe("the traps a review screen can set", () => {
     const html = renderToStaticMarkup(
       <CostReview
         items={[{ kind: "code", key: "fruiting_formula", text: "Fruiting Formula",
-                  entries: 2, pesos: 8070, sampleNote: null, sampleDate: null }]}
+                  entries: 2, pesos: 8070, sampleNote: null, sampleDate: null,
+                  categories: ["Farm Inputs"], onlyId: null }]}
         activities={ACTIVITIES}
       />,
     );
@@ -96,7 +98,8 @@ describe("the traps a review screen can set", () => {
     const html = renderToStaticMarkup(
       <CostReview
         items={[{ kind: "note", key: "0-0-60", text: "0-0-60", entries: 1,
-                  pesos: 8600, sampleNote: null, sampleDate: null }]}
+                  pesos: 8600, sampleNote: null, sampleDate: null,
+                  categories: ["Farm Inputs"], onlyId: null }]}
         activities={ACTIVITIES}
       />,
     );
@@ -104,10 +107,50 @@ describe("the traps a review screen can set", () => {
     expect(html).toContain("Nutrients");
   });
 
-  it("says the kind of money does not change", () => {
+  it("says the kind of money stays put unless he changes it himself", () => {
     const html = render([item({ key: "x", text: "x" })]);
-    expect(html).toContain("never changes whether it was labour, materials or machines");
+    expect(html).toContain("The kind of money stays as it is");
     expect(html).toContain("stays Farm Inputs");
+    expect(html).toContain("unless you change it yourself");
+  });
+});
+
+describe("the kind of money", () => {
+  /*
+   * The disk plow: a tractor somebody hired, filed as labour. Moving it onto
+   * "Disc harrow" was always possible; saying it was Machines was not, and
+   * the activity alone left the money counted as wages.
+   */
+  it("shows what the group is filed under, and offers to change it", () => {
+    const html = render([
+      item({ key: "disk plow", text: "disk plow", categories: ["Labor"] }),
+    ]);
+    expect(html).toContain("Kind of money");
+    expect(html).toContain("Labor");
+    expect(html).toContain("(tap to change)");
+  });
+
+  it("says when a phrase was used for more than one kind of money", () => {
+    const html = render([
+      item({ key: "tractor", text: "tractor", entries: 4,
+             categories: ["Labor", "Machines"] }),
+    ]);
+    expect(html).toContain("not all the same kind");
+    expect(html).toContain("mixed");
+  });
+
+  it("offers the whole cost when the phrase was used only once", () => {
+    const html = render([
+      item({ key: "disk plow", text: "disk plow",
+             onlyId: "11111111-1111-1111-1111-111111111111" }),
+    ]);
+    expect(html).toContain("/expenses/11111111-1111-1111-1111-111111111111");
+    expect(html).toContain("change the plot");
+  });
+
+  it("does not offer one cost for a phrase that covers eight", () => {
+    const html = render([item({ key: "Daddy", text: "Daddy", entries: 8 })]);
+    expect(html).not.toContain("/expenses/");
   });
 });
 
@@ -122,7 +165,7 @@ describe("equipment the farm keeps", () => {
   it("is offered on an old code too, not only on free text", () => {
     const html = render([
       { kind: "code", key: "spray", text: "Spray", entries: 23, pesos: 24800,
-        sampleNote: null, sampleDate: null },
+        sampleNote: null, sampleDate: null, categories: ["Labor"], onlyId: null },
     ]);
     expect(html).toContain("It is equipment the farm keeps");
   });

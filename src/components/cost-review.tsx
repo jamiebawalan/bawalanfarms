@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, Chip, ChipGroup, Empty, Field, Input, Note } from "./ui";
 import { hintsFor, type ActivityOption } from "@/lib/domain/activity-hints";
+import { EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/domain/types";
 import { formatPeso } from "@/lib/domain/money";
 
 export type ReviewItem = {
@@ -14,6 +15,10 @@ export type ReviewItem = {
   pesos: number;
   sampleNote: string | null;
   sampleDate: string | null;
+  /** The kind of money these entries are filed under. More than one is rare. */
+  categories?: readonly ExpenseCategory[];
+  /** The entry, when the group is only one of them. */
+  onlyId?: string | null;
 };
 
 /**
@@ -38,6 +43,10 @@ export function CostReview({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Record<string, number>>({});
   const [search, setSearch] = useState<Record<string, string>>({});
+  // The kind of money, where he has said it was wrong. Untouched rows send
+  // nothing and keep what they have.
+  const [categoryFor, setCategoryFor] = useState<Record<string, ExpenseCategory>>({});
+  const [openCategory, setOpenCategory] = useState<Record<string, boolean>>({});
 
   const assign = async (item: ReviewItem, code: string, asCapital = false) => {
     setBusy(item.key);
@@ -49,6 +58,7 @@ export function CostReview({
         kind: item.kind,
         key: item.key,
         to_activity: code,
+        ...(categoryFor[item.key] ? { to_category: categoryFor[item.key] } : {}),
         // Five years is the schema's own default for an asset's life, and
         // nobody on a farm wants to be asked for a depreciation schedule.
         ...(asCapital ? { as_capital: { useful_life_months: 60 } } : {}),
@@ -94,15 +104,17 @@ export function CostReview({
         What was originally written is kept either way.
       </p>
       {/*
-        * Said out loud because it is the obvious worry: these chips are all
-        * activities, and an activity looks like labour. It is not. The kind
-        * of money never changes here — a sack of potash stays Farm Inputs and
-        * only the work it was for is being answered.
+        * Two questions, asked in the right order. The activity is what the
+        * work was; the kind of money is what paid for it, and it stays as it
+        * was unless he says otherwise. It used to be impossible to say
+        * otherwise, which left a hired tractor filed as wages: the activity
+        * could be moved onto "Disc harrow" and the money stayed labour.
         */}
       <Note tone="info">
-        This only changes what a cost was <em>for</em>. It never changes
-        whether it was labour, materials or machines — a sack of fertiliser
-        stays Farm Inputs, filed under the work it was bought for.
+        Picking an activity says what the work <em>was</em>. The kind of money
+        stays as it is — a sack of fertiliser stays Farm Inputs — unless you
+        change it yourself on the row, which is how a hired tractor filed as
+        labour becomes Machines.
       </Note>
 
       <ul className="divide-y divide-line">
@@ -140,6 +152,50 @@ export function CostReview({
                 </Note>
               ) : (
                 <>
+                  {/*
+                    * The kind of money, on the row rather than behind the
+                    * save. He is looking at the words that were typed, which
+                    * is the moment he can tell that "disk plow" was a machine
+                    * somebody hired and not a day's wages.
+                    */}
+                  <div className="mt-2 text-sm text-ink-soft">
+                    Kind of money:{" "}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenCategory((o) => ({ ...o, [item.key]: !o[item.key] }))
+                      }
+                      className="font-bold text-brand underline underline-offset-4"
+                    >
+                      {categoryFor[item.key] ?? currentCategory(item) ?? "mixed"}
+                    </button>
+                    {openCategory[item.key] ? "" : " (tap to change)"}
+                    {categoryFor[item.key] === undefined &&
+                    (item.categories ?? []).length > 1 ? (
+                      <span>
+                        {" "}
+                        — these entries are not all the same kind. Setting one
+                        here puts every entry in the group on it.
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {openCategory[item.key] ? (
+                    <ChipGroup>
+                      {EXPENSE_CATEGORIES.map((c) => (
+                        <Chip
+                          key={c}
+                          selected={(categoryFor[item.key] ?? currentCategory(item)) === c}
+                          onClick={() =>
+                            setCategoryFor((m) => ({ ...m, [item.key]: c }))
+                          }
+                        >
+                          {c}
+                        </Chip>
+                      ))}
+                    </ChipGroup>
+                  ) : null}
+
                   <div className="mt-2">
                     {/*
                       * The group, not just the label. "Side-dress (granules)"
@@ -187,6 +243,18 @@ export function CostReview({
                       </p>
                     </div>
 
+                  {item.onlyId == null ? null : (
+                    <p className="mt-2 text-sm text-ink-soft">
+                      <a
+                        className="font-bold text-brand underline underline-offset-4"
+                        href={`/expenses/${item.onlyId}`}
+                      >
+                        Open this cost
+                      </a>{" "}
+                      to change the plot, the date or the amount as well.
+                    </p>
+                  )}
+
                   <div className="mt-2 max-w-sm">
                     <Field
                       label={suggestions.length === 0 ? "Which activity?" : "Something else?"}
@@ -216,6 +284,12 @@ export function CostReview({
       </p>
     </Card>
   );
+}
+
+/** The one kind of money the group is on, or null when it is not just one. */
+function currentCategory(item: ReviewItem): ExpenseCategory | null {
+  const cats = item.categories ?? [];
+  return cats.length === 1 ? cats[0]! : null;
 }
 
 /** Which part of the crop an activity belongs to, for the chip's first line. */

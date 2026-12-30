@@ -68,12 +68,25 @@ const SYNONYMS: Record<string, string[]> = {
   peanut_cutback: ["tabas mane", "tabas mani"],
   peanut_harvest: ["harvest mane", "ani mane", "peanut harvest"],
   rip: ["ripper", "rip", "subsoil", "subsoiler"],
-  moldboard: ["moldboard", "mouldboard", "turn over"],
+  /*
+   * "Plough" on its own is offered as the machine, because on this farm the
+   * carabao job is called araro and nothing else. A disk plow is a disc
+   * harrow — one implement, two names, and the one nobody searched for was
+   * the one in the list.
+   */
+  moldboard: ["moldboard", "mouldboard", "turn over", "plough", "plow"],
   araro: ["araro", "carabao plough", "carabao plow"],
-  harrow: ["harrow", "suyod"],
+  harrow: [
+    "harrow", "suyod", "disc", "disk", "disc harrow", "disk harrow",
+    "disc plough", "disk plough", "disc plow", "disk plow", "harrowing",
+  ],
   form_beds: ["bed former", "bed forming", "beds"],
   clear_crop: ["flail", "chop", "mow", "mower"],
-  tractor_hire: ["tractor"],
+  // Hiring the machine is how almost all machine work is paid for here, so
+  // the words for renting one have to reach it.
+  tractor_hire: [
+    "tractor", "rental", "rent ", "rented", "hire", "hired", "upa", "arkila",
+  ],
   soil_test: ["soil test", "soil sample"],
   plant_count: ["plant count", "counting"],
   weight_survey: ["weight survey", "weighing", "weigh"],
