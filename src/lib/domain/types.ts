@@ -233,6 +233,46 @@ export type LeafPlantReading = {
   weightGrams?: number | null;
 };
 
+/** Soil and leaf are different samples, units and thresholds. See 0042. */
+export type LabKind = "soil" | "tissue";
+
+/** One certificate from the laboratory. */
+export type LabReport = {
+  id: string;
+  reportNo: string;
+  kind: LabKind;
+  laboratory: string;
+  /** When the sample was taken. The date the numbers are about. */
+  sampledOn: ISODate;
+  /** When the paper arrived. Null until it has. */
+  issuedOn: ISODate | null;
+  /** The lab's own wording for its analysis dates, kept verbatim. */
+  analysisNote: string | null;
+  note: string | null;
+};
+
+/** What a laboratory can measure, and in what unit. */
+export type LabDetermination = {
+  code: string;
+  label: string;
+  /** '%', 'mg/kg', 'cmol/kg', or empty for pH, which has none. */
+  unit: string;
+  kind: LabKind;
+  method: string | null;
+  sortOrder: number;
+  active: boolean;
+};
+
+/** One number: this report, this plot, this determination. */
+export type LabResult = {
+  reportId: string;
+  plotId: string;
+  determination: string;
+  /** The laboratory's code for this one bag. Null on an older entry. */
+  labCode: string | null;
+  value: number;
+};
+
 export type Task = {
   id: string;
   plotId: string | null;
@@ -320,6 +360,9 @@ export type Ledger = {
   subPlots: SubPlot[];
   leafMeasurements: LeafMeasurement[];
   leafPlants: LeafPlantReading[];
+  labReports: LabReport[];
+  labDeterminations: LabDetermination[];
+  labResults: LabResult[];
   boundaries: { plotId: string; part: string; ring: [number, number][]; areaSqm: number }[];
   tasks: Task[];
   settings: FarmSettings;
@@ -329,6 +372,8 @@ export const EMPTY_LEDGER: Ledger = {
   plots: [], plotAreas: [], cycles: [], expenses: [], allocations: [],
   purchases: [], inputTypes: [], draws: [], harvests: [], harvestLines: [], sales: [],
   saleLines: [], plantCounts: [], capitalAssets: [], buyers: [], products: [],
-  activities: [], crops: [], subPlots: [], leafMeasurements: [], leafPlants: [], boundaries: [], tasks: [],
+  activities: [], crops: [], subPlots: [], leafMeasurements: [], leafPlants: [],
+  labReports: [], labDeterminations: [], labResults: [],
+  boundaries: [], tasks: [],
   settings: DEFAULT_SETTINGS,
 };
