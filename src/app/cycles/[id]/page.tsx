@@ -179,23 +179,45 @@ export default async function CyclePage({
    * enough to find this week's mistake and short enough not to become a
    * second cost list.
    */
-  const recentDraws = ledger.draws
-    .filter((d) => d.cycleId === id && d.reason === "applied")
+  const uses = new Map<string, {
+    ids: string[];
+    date: string;
+    label: string;
+    quantity: number;
+    unit: string;
+    costCentavos: number;
+  }>();
+  for (const d of ledger.draws) {
+    if (d.cycleId !== id || d.reason !== "applied") continue;
+    const purchase = purchaseById.get(d.purchaseId);
+    if (purchase === undefined) continue;
+    /*
+     * Gathered by the day and the thing, not by the purchase it came off.
+     * 60 kg of urea drawn across two lots is one act on this plot, and
+     * showing it as two lines of 4 and 56 invites somebody to correct half
+     * of it — which is exactly how this plot's book went wrong in December.
+     */
+    const key = `${d.date}|${purchase.inputType}`;
+    const use = uses.get(key);
+    const cost = Math.round(purchase.unitCostCentavos * d.quantity);
+    if (use === undefined) {
+      uses.set(key, {
+        ids: [d.id],
+        date: d.date,
+        label: purchase.inputTypeLabel,
+        quantity: d.quantity,
+        unit: purchase.unit,
+        costCentavos: cost,
+      });
+    } else {
+      use.ids.push(d.id);
+      use.quantity = Math.round((use.quantity + d.quantity) * 1000) / 1000;
+      use.costCentavos += cost;
+    }
+  }
+  const recentDraws = [...uses.values()]
     .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 10)
-    .flatMap((d) => {
-      const purchase = purchaseById.get(d.purchaseId);
-      return purchase === undefined
-        ? []
-        : [{
-            id: d.id,
-            date: d.date,
-            label: purchase.inputTypeLabel,
-            quantity: d.quantity,
-            unit: purchase.unit,
-            costCentavos: Math.round(purchase.unitCostCentavos * d.quantity),
-          }];
-    });
+    .slice(0, 10);
 
   const { photos, driveConnected } = await readPhotos(id);
   const protocol = await loadProtocol(id);
@@ -276,12 +298,14 @@ export default async function CyclePage({
         stock.types,
         formatAmount,
       ).lines.map((l) => ({
+        materialCode: l.materialCode,
         materialName: l.materialName,
         wanted: l.wanted,
+        wantedInUnits: l.wantedInUnits,
+        inputType:
+          doses.find((d) => d.material.code === l.materialCode)?.material.inputType
+          ?? null,
         unit: l.unit,
-        draws: l.draws.map((d) => ({
-          purchaseId: d.purchaseId, quantity: d.quantity, lotDate: d.lotDate,
-        })),
         shortfall: l.shortfall,
         untracked: l.untracked,
       }));
@@ -750,6 +774,7 @@ export default async function CyclePage({
             answered={unit.answered}
             closed={pnl.isClosed}
             loaded={protocol.loaded}
+            shed={stock.lots}
             bare
           />
         ))}

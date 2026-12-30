@@ -47,10 +47,24 @@ const Body = z.object({
  * Voided, not deleted: the stock goes back and the plot stops being charged,
  * and the row stays to say so.
  */
-const Void = z.object({
-  id: z.string().uuid(),
-  reason: z.string().min(3).max(200),
-});
+/*
+ * One use, however many purchases it came off.
+ *
+ * 60 kg of urea that spans two lots is two rows here and one act on the plot.
+ * Taking back one of them would leave the plot charged for the other half and
+ * the shed holding stock that never came back — so the whole use goes
+ * together, which is also the only shape anybody standing on the plot would
+ * recognise.
+ */
+const Void = z
+  .object({
+    id: z.string().uuid().optional(),
+    ids: z.array(z.string().uuid()).min(1).max(40).optional(),
+    reason: z.string().min(3).max(200),
+  })
+  .refine((v) => v.id !== undefined || v.ids !== undefined, {
+    message: "Say which draw.",
+  });
 
 export async function PATCH(request: Request) {
   const parsed = Void.safeParse(await request.json().catch(() => null));
@@ -71,7 +85,7 @@ export async function PATCH(request: Request) {
       voided_by: auth.user.email,
       void_reason: parsed.data.reason,
     })
-    .eq("id", parsed.data.id)
+    .in("id", parsed.data.ids ?? [parsed.data.id as string])
     .is("voided_at", null)
     .select("id");
 

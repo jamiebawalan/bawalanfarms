@@ -51,7 +51,7 @@ describe("recording inputs used on a plot", () => {
 describe("putting back something written down twice", () => {
   const RECENT = [
     {
-      id: "d1",
+      ids: ["d1"],
       date: "2026-12-21",
       label: "Urea (46-0-0)",
       quantity: 55.9,
@@ -67,6 +67,22 @@ describe("putting back something written down twice", () => {
     expect(html).toContain("Already used here");
     expect(html).toContain("55.9 kg");
     expect(html).toContain("Written down twice?");
+  });
+
+  it("shows a use that spanned two purchases as one line", () => {
+    // Two rows in the book, one act on the plot. Shown as 4.198 and 56.632
+    // it reads as two rounds, and somebody correcting it takes back half.
+    const html = renderToStaticMarkup(
+      <UseInputs
+        cycleId="c1" items={ITEMS} stock={STOCK} closed={false}
+        recent={[{
+          ids: ["d1", "d2"], date: "2026-12-21", label: "Urea (46-0-0)",
+          quantity: 60.83, unit: "kg", costCentavos: 267_652,
+        }]}
+      />,
+    );
+    expect(html).toContain("60.83 kg");
+    expect(html.match(/Written down twice\?/g) ?? []).toHaveLength(1);
   });
 
   it("says nothing where nothing has been used here yet", () => {

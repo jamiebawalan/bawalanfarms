@@ -7,6 +7,7 @@ import {
 } from "./ui";
 import { newId, send } from "@/lib/queue";
 import { addDays, formatDateShort, todayISO } from "@/lib/domain/dates";
+import { takeFifo, type StockLot } from "@/lib/domain/draws";
 
 export type PlanSuggestion = {
   code: string;
@@ -44,11 +45,14 @@ export type TankPlanView = {
 };
 
 export type DrawLineView = {
+  materialCode: string;
   materialName: string;
   /** What the protocol asked for, as the field reads it: "6.68 kg". */
   wanted: string;
+  /** The same in the unit the shed counts in, which is what he edits. */
+  wantedInUnits: number | null;
+  inputType: string | null;
   unit: string | null;
-  draws: { purchaseId: string; quantity: number; lotDate: string }[];
   shortfall: number;
   untracked: boolean;
 };
@@ -97,6 +101,7 @@ export function ProtocolPlan({
   answered,
   closed,
   loaded,
+  shed = [],
   bare = false,
 }: {
   cycleId: string;
@@ -107,6 +112,8 @@ export function ProtocolPlan({
   answered: PlanAnswered[];
   closed: boolean;
   loaded: boolean;
+  /** What is in the shed, so the card can work out the sacks itself. */
+  shed?: readonly StockLot[];
   /** Folded into a bigger section: the contents without a box of their own. */
   bare?: boolean;
 }) {
@@ -515,7 +522,9 @@ export function ProtocolPlan({
                       onCancel={() => setConfirming(null)}
                       onConfirm={() =>
                         void answer(a.code, "done", {
-                          draws: takeStock ? collectDraws(a.proposal, drawAmounts) : [],
+                          draws: takeStock
+                            ? collectDraws(a.proposal, drawAmounts, shed)
+                            : [],
                         })
                       }
                     />
@@ -724,24 +733,10 @@ function TankPlanDetails({ tank }: { tank: TankPlanView }) {
 }
 
 /** The proposed quantities, as strings he can correct. */
-/**
- * Which box on the card an amount belongs to.
- *
- * The lot alone is not enough. Two lines of one round can walk the same lot —
- * a round that feeds the same material twice, or two materials kept as one
- * stock item — and keying on the lot collapsed them into a single box, so
- * editing one edited both and both submitted the same figure.
- */
-export function amountKey(materialName: string, purchaseId: string): string {
-  return `${materialName}|${purchaseId}`;
-}
-
 function seedAmounts(lines: DrawLineView[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of lines) {
-    for (const d of line.draws) {
-      out[amountKey(line.materialName, d.purchaseId)] = String(d.quantity);
-    }
+    if (line.wantedInUnits !== null) out[line.materialCode] = String(line.wantedInUnits);
   }
   return out;
 }
@@ -750,20 +745,43 @@ function seedAmounts(lines: DrawLineView[]): Record<string, string> {
 export function collectDraws(
   lines: DrawLineView[],
   amounts: Record<string, string>,
+  stock: readonly StockLot[],
 ): { id: string; purchase_id: string; quantity: number }[] {
-  return lines.flatMap((line) =>
-    line.draws.flatMap((d) => {
-      const n = Number(amounts[amountKey(line.materialName, d.purchaseId)] ?? d.quantity);
+  /*
+   * He says how much of the thing came out. Which purchase it came off is
+   * worked out here, oldest first, and never asked.
+   *
+   * It used to be asked: the card put a box against every purchase the
+   * arithmetic had touched, so using 60 kg of urea meant reading two boxes,
+   * one of them holding the four kilos left on an old sack. Nobody works
+   * that way at a shed. They take what they need and the book should follow.
+   */
+  // One copy of the shed for the whole round, walked down line by line, so a
+  // round that feeds the same thing twice cannot hand out the same sack twice.
+  const shed = new Map<string, StockLot[]>();
+  for (const lot of stock) {
+    if (lot.remaining <= 0) continue;
+    const held = shed.get(lot.inputType);
+    if (held === undefined) shed.set(lot.inputType, [{ ...lot }]);
+    else held.push({ ...lot });
+  }
+  for (const lots of shed.values()) lots.sort((a, b) => a.date.localeCompare(b.date));
+
+  return lines.flatMap((line) => {
+    if (line.untracked || line.inputType === null || line.unit === null) return [];
+    const n = Number(amounts[line.materialCode] ?? line.wantedInUnits ?? 0);
+    if (!Number.isFinite(n) || n <= 0) return [];
+    return takeFifo(shed.get(line.inputType) ?? [], n, line.unit).draws.map((d) => ({
       /*
        * An id per line, made here rather than by the database, so a retry
        * from the offline queue collides and no-ops instead of taking the
        * stock out of the shed twice.
        */
-      return Number.isFinite(n) && n > 0
-        ? [{ id: newId(), purchase_id: d.purchaseId, quantity: n }]
-        : [];
-    }),
-  );
+      id: newId(),
+      purchase_id: d.purchaseId,
+      quantity: d.quantity,
+    }));
+  });
 }
 
 /**
@@ -802,7 +820,7 @@ export function DrawConfirm({
 
       <ul className="mt-3 space-y-3">
         {lines.map((line) => (
-          <li key={line.materialName}>
+          <li key={line.materialCode}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-semibold text-ink">{line.materialName}</span>
               <span className="text-sm text-ink-soft tabular">{line.wanted}</span>
@@ -810,26 +828,19 @@ export function DrawConfirm({
             {line.untracked ? (
               <p className="text-sm text-ink-soft">Not tracked in stock.</p>
             ) : (
-              line.draws.map((d) => (
-                <div key={amountKey(line.materialName, d.purchaseId)} className="mt-1 flex items-center gap-2">
-                  <Input
-                    aria-label={`${line.materialName} from the lot of ${formatDateShort(d.lotDate)}`}
-                    inputMode="decimal"
-                    className="max-w-28 tabular"
-                    value={amounts[amountKey(line.materialName, d.purchaseId)] ?? String(d.quantity)}
-                    onChange={(e) =>
-                      setAmounts({
-                        ...amounts,
-                        [amountKey(line.materialName, d.purchaseId)]: e.target.value,
-                      })
-                    }
-                    disabled={!takeStock}
-                  />
-                  <span className="text-sm text-ink-soft">
-                    {line.unit} from {formatDateShort(d.lotDate)}
-                  </span>
-                </div>
-              ))
+              <div className="mt-1 flex items-center gap-2">
+                <Input
+                  aria-label={`${line.materialName} used`}
+                  inputMode="decimal"
+                  className="max-w-28 tabular"
+                  value={amounts[line.materialCode] ?? String(line.wantedInUnits ?? "")}
+                  onChange={(e) =>
+                    setAmounts({ ...amounts, [line.materialCode]: e.target.value })
+                  }
+                  disabled={!takeStock}
+                />
+                <span className="text-sm text-ink-soft">{line.unit}</span>
+              </div>
             )}
           </li>
         ))}

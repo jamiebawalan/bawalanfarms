@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import {
-  amountKey, collectDraws,
+  collectDraws,
   DrawConfirm, ProtocolPlan, type DrawLineView, type PlanAnswered, type PlanSuggestion,
   type TankPlanView,
 } from "./protocol-plan";
@@ -266,8 +266,8 @@ describe("taking stock for completed work", () => {
   ];
 
   const urea: DrawLineView = {
-    materialName: "Urea (46-0-0)", wanted: "6.68 kg", unit: "sack",
-    draws: [{ purchaseId: "p1", quantity: 0.134, lotDate: "2026-01-20" }],
+    materialCode: "urea", materialName: "Urea (46-0-0)", wanted: "6.68 kg",
+    wantedInUnits: 0.134, inputType: "urea", unit: "sack",
     shortfall: 0, untracked: false,
   };
 
@@ -297,8 +297,8 @@ describe("the stock confirmation itself", () => {
     );
 
   const urea: DrawLineView = {
-    materialName: "Urea (46-0-0)", wanted: "6.68 kg", unit: "sack",
-    draws: [{ purchaseId: "p1", quantity: 0.134, lotDate: "2026-01-20" }],
+    materialCode: "urea", materialName: "Urea (46-0-0)", wanted: "6.68 kg",
+    wantedInUnits: 0.134, inputType: "urea", unit: "sack",
     shortfall: 0, untracked: false,
   };
 
@@ -311,7 +311,15 @@ describe("the stock confirmation itself", () => {
   it("shows the amount as an editable figure, not a fixed one", () => {
     const html = show([urea]);
     expect(html).toContain('value="0.134"');
-    expect(html).toContain("sack from 20 Jan");
+  });
+
+  it("asks for the thing used, never for the purchase it came off", () => {
+    // Which sack it came off is the book's business. Asked, it meant reading
+    // two boxes to record one round, one of them holding the four kilos left
+    // on an old lot — arithmetic nobody does at a shed.
+    const html = show([urea]);
+    expect(html).not.toContain("from 20 Jan");
+    expect(html.match(/aria-label="Urea \(46-0-0\) used"/g) ?? []).toHaveLength(1);
   });
 
   it("can be waved off without losing the completion", () => {
@@ -328,63 +336,75 @@ describe("the stock confirmation itself", () => {
 
   it("says plainly when something is not tracked, rather than showing zero", () => {
     const html = show([
-      { materialName: "KOH", wanted: "330 g", unit: null, draws: [],
+      { materialCode: "koh", materialName: "KOH", wanted: "330 g",
+        wantedInUnits: null, inputType: null, unit: null,
         shortfall: 0, untracked: true },
     ]);
     expect(html).toContain("Not tracked in stock");
     expect(html).not.toContain("Not enough in stock");
   });
 
-  it("splits a line across lots and dates each one", () => {
-    const html = show([{
-      ...urea, wanted: "150 kg",
-      draws: [
-        { purchaseId: "a", quantity: 2, lotDate: "2026-01-20" },
-        { purchaseId: "b", quantity: 1, lotDate: "2026-06-05" },
-      ],
-    }]);
-    expect(html).toContain("sack from 20 Jan");
-    expect(html).toContain("sack from 05 Jun");
+  it("asks once for an amount that will span two purchases", () => {
+    const html = show([{ ...urea, wanted: "150 kg", wantedInUnits: 3 }]);
+    expect(html.match(/aria-label="Urea \(46-0-0\) used"/g) ?? []).toHaveLength(1);
+    expect(html).toContain('value="3"');
   });
 });
 
 describe("what a round takes out of the shed", () => {
-  const lines = [
+  const lines: DrawLineView[] = [
     {
-      materialName: "Urea (46-0-0)",
-      unit: "kg",
-      wanted: "20 kg",
-      shortfall: 0,
-      untracked: false,
-      draws: [{ purchaseId: "lot-a", lotDate: "2026-11-05", quantity: 20 }],
+      materialCode: "urea", materialName: "Urea (46-0-0)", wanted: "20 kg",
+      wantedInUnits: 20, inputType: "urea", unit: "kg",
+      shortfall: 0, untracked: false,
     },
     {
-      materialName: "Urea foliar",
-      unit: "kg",
-      wanted: "5 kg",
-      shortfall: 0,
-      untracked: false,
-      draws: [{ purchaseId: "lot-a", lotDate: "2026-11-05", quantity: 5 }],
+      materialCode: "urea_foliar", materialName: "Urea foliar", wanted: "5 kg",
+      wantedInUnits: 5, inputType: "urea", unit: "kg",
+      shortfall: 0, untracked: false,
     },
   ];
 
-  it("gives two lines off one lot a box each", () => {
-    // Keyed on the lot alone, both lines read the same box and both submitted
-    // its figure, so a round took more out of the shed than it asked for.
-    const drawn = collectDraws(lines, {
-      [amountKey("Urea (46-0-0)", "lot-a")]: "18",
-      [amountKey("Urea foliar", "lot-a")]: "5",
-    });
-    expect(drawn.map((d) => d.quantity)).toEqual([18, 5]);
+  const shed = [
+    { purchaseId: "lot-a", inputType: "urea", date: "2026-11-05", remaining: 18, unitCostCentavos: 4400 },
+    { purchaseId: "lot-b", inputType: "urea", date: "2026-12-29", remaining: 100, unitCostCentavos: 4400 },
+  ];
+
+  it("works out the purchases itself, oldest first", () => {
+    const drawn = collectDraws([lines[0]!], {}, shed);
+    expect(drawn.map((d) => [d.purchase_id, d.quantity])).toEqual([
+      ["lot-a", 18],
+      ["lot-b", 2],
+    ]);
   });
 
-  it("falls back to the proposed amount for a box left alone", () => {
-    const drawn = collectDraws(lines, {});
-    expect(drawn.map((d) => d.quantity)).toEqual([20, 5]);
+  it("does not hand the same sack to two lines of one round", () => {
+    // Both lines are urea. Walked separately they would each take the 18 kg
+    // on the old lot and the round would draw stock the shed never had.
+    const drawn = collectDraws(lines, {}, shed);
+    expect(drawn.reduce((a, d) => a + d.quantity, 0)).toBe(25);
+    const fromA = drawn.filter((d) => d.purchase_id === "lot-a");
+    expect(fromA.reduce((a, d) => a + d.quantity, 0)).toBe(18);
+  });
+
+  it("takes the amount he typed over the one proposed", () => {
+    const drawn = collectDraws([lines[0]!], { urea: "4" }, shed);
+    expect(drawn.map((d) => d.quantity)).toEqual([4]);
   });
 
   it("drops a line zeroed out", () => {
-    const drawn = collectDraws(lines, { [amountKey("Urea foliar", "lot-a")]: "0" });
-    expect(drawn.map((d) => d.quantity)).toEqual([20]);
+    const drawn = collectDraws(lines, { urea_foliar: "0" }, shed);
+    expect(drawn.every((d) => d.quantity > 0)).toBe(true);
+    expect(drawn.reduce((a, d) => a + d.quantity, 0)).toBe(20);
+  });
+
+  it("draws nothing for something the shed does not track", () => {
+    const drawn = collectDraws(
+      [{ materialCode: "koh", materialName: "KOH", wanted: "330 g",
+         wantedInUnits: null, inputType: null, unit: null,
+         shortfall: 0, untracked: true }],
+      {}, shed,
+    );
+    expect(drawn).toEqual([]);
   });
 })
