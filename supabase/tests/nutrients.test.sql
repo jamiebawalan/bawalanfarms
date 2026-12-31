@@ -62,11 +62,41 @@ select assert_equal(
 -- Absent, not zero. The plot page says so on the screen; if somebody ever
 -- seeds a guess for one of these, this is where it gets caught.
 
+-- Zinc and iron were read off the sacks on 31 Dec 2026 (0053). Rock phosphate
+-- still has no photograph, and total against available P2O5 is an order of
+-- magnitude, so it stays absent.
+select assert_equal(
+  (select count(*)::int from input_nutrients where input_type = 'rock_phos'),
+  0,
+  'rock phosphate still waits for its label');
+
+-- The heptahydrate, not the monohydrate. Had 0048 guessed, it would have been
+-- out by 60%.
+select assert_equal(
+  (select percent from input_nutrients where input_type = 'zinc_sulfate' and nutrient = 'zn'),
+  22::numeric(6,3),
+  'zinc sulfate is the heptahydrate, 22% zinc');
+
+select assert_equal(
+  (select percent from input_nutrients where input_type = 'iron_sulfate' and nutrient = 'fe'),
+  18.88::numeric(6,3),
+  'iron is calculated from the bag purity, not read off it');
+
+-- A figure derived from a purity must say so, or nobody can tell a year later
+-- whether it was read or worked out.
 select assert_equal(
   (select count(*)::int from input_nutrients
-    where input_type in ('zinc_sulfate', 'iron_sulfate', 'rock_phos')),
+    where input_type = 'iron_sulfate' and source not like 'Calculated%'),
   0,
-  'the three that need a label off the sack have no figure yet');
+  'the calculated figures say they are calculated');
+
+-- Boron stays as 0048 seeded it until Jamie says whether the Etifert-B15 sack
+-- is what the app records as Solubor. The two are different compounds, and
+-- 15.0% against 20.5% would restate every foliar round at MAP 9.
+select assert_equal(
+  (select percent from input_nutrients where input_type = 'solubor' and nutrient = 'b'),
+  20.5::numeric(6,3),
+  'boron is left alone pending the question about which borate it is');
 
 select assert_equal(
   (select count(*)::int from input_nutrients n
